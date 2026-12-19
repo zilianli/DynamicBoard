@@ -1,0 +1,6 @@
+[2026-12-18 10:23:54,978] [INFO]  QA86 pair=0 frame=26462 route=225301.1 line=R1 leg=0 vehicle=225611 stop=57867 waypoint=225733 status=Arriving title=火车站（中型）#1 → 火车站（中型）#3
+[2026-12-18 10:23:54,979] [INFO]  QA86 pair=0 frame=26462 route=225301.1 line=R1 leg=2 vehicle=225558 stop=57866 waypoint=225730 status=Arriving title=火车站（中型）#3 → 火车站（中型）#1
+[2026-12-18 10:23:54,979] [INFO]  QA86 pair=1 frame=26582 route=225301.1 line=R1 leg=0 vehicle=225611 stop=57867 waypoint=225733 status=Arriving title=火车站（中型）#1 → 火车站（中型）#3
+[2026-12-18 10:23:54,979] [INFO]  QA86 pair=1 frame=26582 route=225301.1 line=R1 leg=2 vehicle=225558 stop=57866 waypoint=225730 status=Boarding title=火车站（中型）#3 → 火车站（中型）#1
+[2026-12-18 10:23:54,979] [INFO]  QA86 pair=2 frame=26702 route=225301.1 line=R1 leg=0 vehicle=225611 stop=57867 waypoint=225733 status=Boarding title=火车站（中型）#1 → 火车站（中型）#3
+[2026-12-18 10:23:54,979] [INFO]  QA86 pair=2 frame=26702 route=225301.1 line=R1 leg=2 vehicle=225558 stop=57866 waypoint=225730 status=Boarding title=火车站（中型）#3 → 火车站（中型）#1

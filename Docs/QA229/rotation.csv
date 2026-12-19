@@ -1,0 +1,220 @@
+225,3,28061,208857,1,B1/0/Arriving/ B2/0/Arriving/ M1/0/Arriving/ R1/0/EnRoute/
+225,3,28221,210504,2,B1/0/Arriving/ B2/0/Arriving/ M1/0/Arriving/ T1/0/EnRoute/
+225,3,28706,215505,3,B1/0/Arriving/ B2/0/Arriving/ M1/0/Arriving/ M1/1/EnRoute/
+225,3,28911,217603,3,M1/0/Boarding/ B1/0/Arriving/ B2/0/Arriving/ M1/1/EnRoute/
+225,3,29193,220508,4,M1/0/Boarding/ B1/0/Arriving/ B2/0/Arriving/ R1/2/EnRoute/
+225,3,29300,221605,1,B1/0/Arriving/ B2/0/Arriving/ B4/0/EnRoute/ R1/2/EnRoute/
+225,3,29680,225515,2,B1/0/Arriving/ B2/0/Arriving/ R1/0/EnRoute/ T1/0/EnRoute/
+225,3,30166,230520,0,B1/0/Arriving/ B2/0/Arriving/ M1/1/EnRoute/ M1/0/Departed/
+225,3,30402,232939,0,B1/0/Arriving/ M1/0/Departed/ B2/0/EnRoute/ M1/1/EnRoute/
+225,3,30476,233697,0,B1/0/Arriving/ M1/1/Arriving/ B2/0/EnRoute/ M1/0/EnRoute/
+225,3,30652,235522,1,B1/0/Arriving/ M1/1/Arriving/ B4/0/EnRoute/ R1/2/EnRoute/
+225,3,31140,240523,2,B1/0/Arriving/ M1/1/Arriving/ R1/0/EnRoute/ T1/0/EnRoute/
+225,3,31344,242637,2,B1/0/Boarding/ M1/1/Arriving/ R1/0/EnRoute/ T1/0/EnRoute/
+225,3,31623,245527,0,B1/0/Boarding/ M1/1/Arriving/ B2/0/EnRoute/ M1/0/EnRoute/
+225,3,31835,247702,0,M1/1/Arriving/ B1/0/Departed/ B2/0/EnRoute/ M1/0/EnRoute/
+225,3,31907,248453,0,M1/1/Arriving/ R1/0/Arriving/ B1/0/Departed/ B2/0/EnRoute/
+225,3,32053,249966,0,M1/1/Arriving/ R1/0/Arriving/ R1/2/Arriving/ B1/0/Departed/
+225,3,32096,250410,0,M1/1/Boarding/ R1/0/Arriving/ R1/2/Arriving/ B1/0/Departed/
+225,3,32108,250533,1,M1/1/Boarding/ R1/0/Arriving/ R1/2/Arriving/ B4/0/EnRoute/
+225,3,32244,251928,1,M1/1/Boarding/ R1/0/Arriving/ R1/2/Arriving/ T1/0/Arriving/
+225,3,32482,254409,1,R1/0/Arriving/ R1/2/Arriving/ T1/0/Arriving/ M1/1/Departed/
+225,3,32626,255915,2,R1/0/Arriving/ R1/2/Arriving/ T1/0/Arriving/ B4/0/EnRoute/
+225,3,33065,260441,2,R1/0/Arriving/ R1/2/Arriving/ T1/0/Arriving/ B4/0/EnRoute/
+225,3,33112,260922,3,R1/0/Arriving/ R1/2/Arriving/ T1/0/Arriving/ M1/0/EnRoute/
+225,3,33179,261610,3,R1/0/Boarding/ T1/0/Boarding/ R1/2/Arriving/ M1/0/EnRoute/
+225,3,33281,262676,0,R1/0/Boarding/ R1/2/Arriving/ B2/0/EnRoute/ B1/0/EnRoute/
+225,3,33567,265611,0,R1/0/Boarding/ R1/2/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/
+225,3,33598,265932,1,R1/0/Boarding/ R1/2/Boarding/ M1/1/Departed/ B4/0/EnRoute/
+225,3,33714,267125,1,R1/0/Boarding/ R1/2/Boarding/ B4/0/EnRoute/ M1/1/EnRoute/
+225,3,34083,270939,2,R1/0/Boarding/ R1/2/Boarding/ T1/0/Departed/ M1/0/EnRoute/
+225,4,34369,273867,2,R1/0/Boarding/ R1/2/Boarding/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,276.367
+225,4,34454,280699,2,R1/0/Boarding/ R1/2/Boarding/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/,R1/0/Boarding/ B1/0/EnRoute/,-282.199
+225,4,34457,280804,2,R1/0/Boarding/ R1/2/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ B1/0/EnRoute/,-282.199
+225,4,34461,280935,2,R1/2/Boarding/ R1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/2/Boarding/ B1/0/EnRoute/,-282.199
+225,4,34581,282206,3,R1/2/Boarding/ R1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/2/Boarding/ B2/0/EnRoute/,0
+225,4,34603,282438,3,R1/2/Boarding/ M1/0/Arriving/ R1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,R1/2/Boarding/ M1/0/Arriving/,284.938
+225,4,34835,284894,3,M1/0/Arriving/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,M1/0/Arriving/ R1/2/Departed/,-286.394
+225,4,35059,287252,4,M1/0/Arriving/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,M1/0/Arriving/ B2/0/EnRoute/,0
+225,4,35534,292258,5,M1/0/Arriving/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,M1/0/Arriving/ B4/0/EnRoute/,0
+225,4,35620,293162,5,M1/0/Boarding/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ T1/0/EnRoute/,M1/0/Boarding/ B4/0/EnRoute/,0
+225,4,35979,296928,5,M1/0/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/0/Boarding/ B4/0/EnRoute/,0
+225,4,36000,297155,1,M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/EnRoute/ T1/0/EnRoute/,0
+225,4,36014,297306,2,M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/EnRoute/ T1/0/EnRoute/,0
+225,4,36495,302351,3,M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,R1/0/EnRoute/ B1/0/EnRoute/,0
+225,4,37063,308319,0,M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,R1/2/EnRoute/ B2/0/EnRoute/,0
+225,4,37151,309242,0,M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ B2/0/EnRoute/,0
+225,4,37537,313325,1,M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ R1/2/EnRoute/,0
+225,4,38013,318375,2,M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ B4/0/EnRoute/,0
+225,4,38486,323380,3,M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ M1/0/EnRoute/,0
+225,4,38730,325961,3,M1/1/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ M1/0/EnRoute/,0
+225,4,38960,328383,4,M1/1/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ T1/0/EnRoute/,0
+225,4,39110,329959,0,M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B1/0/EnRoute/ R1/0/EnRoute/,0
+225,4,39527,334350,1,M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B2/0/EnRoute/ R1/2/EnRoute/,0
+225,4,40008,339403,2,M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B4/0/EnRoute/ M1/0/EnRoute/,0
+225,4,40256,342030,2,B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B4/0/EnRoute/ M1/0/EnRoute/,0
+225,4,40484,344412,3,B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/EnRoute/ T1/0/EnRoute/,0
+225,4,40615,345798,3,R1/2/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/,R1/2/Arriving/ T1/0/Arriving/,348.298
+225,4,40851,348305,3,R1/2/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/,R1/2/Arriving/ M1/1/EnRoute/,-349.805
+225,4,40993,349811,4,R1/2/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/,R1/2/Arriving/ B1/0/EnRoute/,0
+225,4,41043,350337,4,R1/0/Arriving/ R1/2/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/,R1/0/Arriving/ R1/2/Arriving/,352.837
+225,4,41187,351857,4,M1/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,M1/0/Arriving/ R1/0/Arriving/,352.837
+225,4,41280,352842,4,M1/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,M1/0/Arriving/ B1/0/EnRoute/,-354.342
+225,4,41536,355556,4,T1/0/Boarding/ M1/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,T1/0/Boarding/ B1/0/EnRoute/,-354.342
+225,4,41557,355776,5,T1/0/Boarding/ M1/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,T1/0/Boarding/ B2/0/EnRoute/,0
+225,4,41637,356624,5,M1/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,M1/0/Arriving/ R1/0/Arriving/,359.124
+225,4,41866,359027,5,R1/2/Boarding/ M1/0/Arriving/ R1/0/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,R1/2/Boarding/ M1/0/Arriving/,359.124
+225,4,41876,359131,5,R1/2/Boarding/ M1/0/Arriving/ R1/0/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,R1/2/Boarding/ B2/0/EnRoute/,-360.631
+225,4,42016,360628,5,R1/0/Boarding/ R1/2/Boarding/ M1/0/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,R1/0/Boarding/ B2/0/EnRoute/,-360.631
+225,4,42035,360829,6,R1/0/Boarding/ R1/2/Boarding/ M1/0/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,363.329
+225,4,42219,362754,6,M1/0/Boarding/ R1/0/Boarding/ R1/2/Boarding/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,M1/0/Boarding/ R1/2/Boarding/,363.329
+225,4,42273,363330,6,M1/0/Boarding/ R1/0/Boarding/ R1/2/Boarding/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,M1/0/Boarding/ B4/0/EnRoute/,-364.83
+225,4,42512,365834,0,M1/0/Boarding/ R1/0/Boarding/ R1/2/Boarding/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,M1/0/Boarding/ R1/0/Boarding/,0
+225,4,42624,367031,0,R1/0/Boarding/ R1/2/Boarding/ M1/0/Departed/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,0
+225,4,42839,369296,0,R1/0/Boarding/ R1/2/Boarding/ M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,0
+225,4,42990,370879,1,R1/0/Boarding/ R1/2/Boarding/ M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,373.379
+225,4,43080,371828,1,R1/2/Boarding/ M1/0/Departed/ R1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,R1/2/Boarding/ R1/0/Departed/,-373.328
+225,4,43130,372357,1,M1/0/Departed/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,R1/0/Departed/ R1/2/Departed/,-373.328
+225,4,43467,375932,2,M1/0/Departed/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,T1/0/EnRoute/ M1/1/EnRoute/,0
+225,4,43773,379147,2,M1/1/Arriving/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ T1/0/EnRoute/,0
+225,4,43946,380980,3,M1/1/Arriving/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ B1/0/EnRoute/,0
+225,4,44275,384443,3,M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ B1/0/EnRoute/,0
+225,4,44512,386949,4,M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ B2/0/EnRoute/,0
+225,4,44987,391953,5,M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ B4/0/EnRoute/,0
+225,4,45350,395831,5,M1/1/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ B4/0/EnRoute/,0
+225,4,45457,396954,6,M1/1/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ M1/0/EnRoute/,0
+225,4,45730,399823,2,M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,R1/0/EnRoute/ R1/2/EnRoute/,0
+225,4,45936,401997,3,M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,T1/0/EnRoute/ B1/0/EnRoute/,0
+225,4,46503,407959,0,M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B2/0/EnRoute/ B4/0/EnRoute/,0
+225,4,46876,411914,0,B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B2/0/EnRoute/ B4/0/EnRoute/,0
+225,4,46976,412962,1,B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/EnRoute/ M1/0/EnRoute/,0
+225,4,47450,417971,2,B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,R1/0/EnRoute/ R1/2/EnRoute/,0
+225,4,47737,420987,2,T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Arriving/ R1/0/EnRoute/,0
+225,4,47809,421748,2,M1/0/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/0/Arriving/ T1/0/Arriving/,424.248
+225,4,47951,423257,2,B1/0/Arriving/ M1/0/Arriving/ T1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,B1/0/Arriving/ M1/0/Arriving/,424.248
+225,4,48045,424248,2,B1/0/Arriving/ M1/0/Arriving/ T1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,B1/0/Arriving/ B2/0/EnRoute/,-425.748
+225,4,48189,425756,3,B1/0/Arriving/ M1/0/Arriving/ T1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,B1/0/Arriving/ B4/0/EnRoute/,0
+225,4,48454,428535,3,B1/0/Arriving/ B4/0/Arriving/ M1/0/Arriving/ T1/0/Arriving/ B2/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,B1/0/Arriving/ B4/0/Arriving/,431.035
+225,4,48526,429292,3,B1/0/Arriving/ B4/0/Arriving/ M1/0/Arriving/ R1/0/Arriving/ T1/0/Arriving/ B2/0/EnRoute/ M1/1/EnRoute/ R1/2/EnRoute/,B1/0/Arriving/ T1/0/Arriving/,-430.792
+225,4,48639,430496,3,T1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ M1/0/Arriving/ R1/0/Arriving/ B2/0/EnRoute/ M1/1/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ R1/0/Arriving/,-430.792
+225,4,48668,430799,4,T1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ M1/0/Arriving/ R1/0/Arriving/ B2/0/EnRoute/ M1/1/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ B1/0/Arriving/,433.299
+225,4,48843,432631,4,M1/0/Boarding/ T1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ B2/0/EnRoute/ M1/1/EnRoute/,M1/0/Boarding/ T1/0/Boarding/,433.299
+225,4,48907,433305,4,M1/0/Boarding/ T1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ B2/0/EnRoute/ M1/1/EnRoute/,M1/0/Boarding/ R1/2/Arriving/,-434.805
+225,4,49148,435842,5,M1/0/Boarding/ T1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ B2/0/EnRoute/ M1/1/EnRoute/,M1/0/Boarding/ T1/0/Boarding/,438.342
+225,4,49223,436629,5,T1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ M1/0/Departed/ B2/0/EnRoute/ M1/1/EnRoute/,T1/0/Boarding/ B1/0/Arriving/,438.342
+225,4,49321,437690,5,B1/0/Arriving/ B4/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ M1/0/Departed/ T1/0/Departed/ B2/0/EnRoute/ M1/1/EnRoute/,B1/0/Arriving/ B4/0/Arriving/,438.342
+225,4,49383,438350,5,B1/0/Arriving/ B4/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ M1/0/Departed/ T1/0/Departed/ B2/0/EnRoute/ M1/1/EnRoute/,B1/0/Arriving/ M1/1/EnRoute/,-439.85
+225,4,49711,441808,6,B1/0/Arriving/ B4/0/Arriving/ R1/0/Arriving/ R1/2/Arriving/ M1/0/Departed/ T1/0/Departed/ B2/0/EnRoute/ M1/1/EnRoute/,B1/0/Arriving/ B2/0/EnRoute/,0
+225,4,49777,442495,6,R1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ R1/2/Arriving/ M1/0/Departed/ T1/0/Departed/ B2/0/EnRoute/ M1/1/EnRoute/,R1/0/Boarding/ B1/0/Arriving/,444.995
+225,4,50013,445002,6,R1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ R1/2/Arriving/ M1/0/Departed/ T1/0/Departed/ B2/0/EnRoute/ M1/1/EnRoute/,R1/0/Boarding/ B2/0/EnRoute/,-446.502
+225,4,50190,446857,0,R1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ R1/2/Arriving/ M1/0/Departed/ T1/0/Departed/ B2/0/EnRoute/ M1/1/EnRoute/,R1/0/Boarding/ B1/0/Arriving/,0
+225,4,50349,448527,0,R1/0/Boarding/ B1/0/Arriving/ B4/0/Arriving/ M1/1/Arriving/ R1/2/Arriving/ M1/0/Departed/ T1/0/Departed/ B2/0/EnRoute/,R1/0/Boarding/ B1/0/Arriving/,0
+225,4,50358,448621,0,R1/0/Boarding/ R1/2/Boarding/ B1/0/Arriving/ B4/0/Arriving/ M1/1/Arriving/ M1/0/Departed/ T1/0/Departed/ B2/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,0
+225,4,50430,449374,0,R1/0/Boarding/ R1/2/Boarding/ B1/0/Arriving/ B4/0/Arriving/ M1/1/Arriving/ T1/0/Departed/ B2/0/EnRoute/ M1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,0
+225,4,50502,450126,0,R1/0/Boarding/ R1/2/Boarding/ B1/0/Arriving/ B4/0/Arriving/ M1/1/Arriving/ B2/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,0
+225,4,50670,451906,1,R1/0/Boarding/ R1/2/Boarding/ B1/0/Arriving/ B4/0/Arriving/ M1/1/Arriving/ B2/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,454.406
+227,3,21676,127673,0,B1/0/Boarding/ B4/0/Arriving/ T1/0/Departed/ B2/0/EnRoute/
+227,3,21678,127693,1,B1/0/Boarding/ B4/0/Arriving/ M1/1/EnRoute/ R1/0/EnRoute/
+227,3,21851,129468,1,B4/0/Arriving/ M1/1/EnRoute/ R1/0/EnRoute/ B1/0/Departed/
+227,3,22167,132701,2,B4/0/Arriving/ T1/0/Departed/ B2/0/EnRoute/ R1/2/EnRoute/
+227,3,22293,133996,2,B4/0/Arriving/ T1/0/Arriving/ B2/0/EnRoute/ R1/2/EnRoute/
+227,3,22515,136264,2,T1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ R1/2/EnRoute/
+227,3,22589,137020,2,M1/0/Arriving/ T1/0/Arriving/ B2/0/EnRoute/ R1/2/EnRoute/
+227,3,22655,137701,0,M1/0/Arriving/ T1/0/Arriving/ B1/0/Departed/ R1/0/EnRoute/
+227,3,23028,141550,0,M1/0/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ R1/0/EnRoute/
+227,3,23141,142702,1,M1/0/Arriving/ T1/0/Arriving/ M1/1/EnRoute/ B4/0/EnRoute/
+227,3,23206,143370,1,T1/0/Boarding/ M1/0/Arriving/ B4/0/EnRoute/ M1/1/EnRoute/
+227,3,23625,147711,2,T1/0/Boarding/ M1/0/Arriving/ B2/0/EnRoute/ R1/2/EnRoute/
+227,3,23643,147897,2,M1/0/Boarding/ T1/0/Boarding/ B2/0/EnRoute/ R1/2/EnRoute/
+227,3,24011,151668,2,M1/0/Boarding/ T1/0/Boarding/ B2/0/Arriving/ R1/2/EnRoute/
+227,4,24012,151678,2,M1/0/Boarding/ T1/0/Boarding/ B2/0/Arriving/ B1/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/0/Boarding/ T1/0/Boarding/,154.178
+227,4,24059,152169,2,T1/0/Boarding/ B2/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ B2/0/Arriving/,154.178
+227,4,24249,154181,2,T1/0/Boarding/ B2/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ B1/0/EnRoute/,-155.681
+227,4,24392,155682,3,T1/0/Boarding/ B2/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ R1/0/EnRoute/,0
+227,4,24869,160687,4,T1/0/Boarding/ B2/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ B4/0/EnRoute/,0
+227,4,25133,163490,4,T1/0/Boarding/ B2/0/Arriving/ R1/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ B4/0/EnRoute/,0
+227,4,25204,164244,4,T1/0/Boarding/ B2/0/Arriving/ M1/1/Arriving/ R1/0/Arriving/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ B4/0/EnRoute/,0
+227,4,25342,165691,5,T1/0/Boarding/ B2/0/Arriving/ M1/1/Arriving/ R1/0/Arriving/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ R1/2/EnRoute/,0
+227,4,25348,165754,5,T1/0/Boarding/ B2/0/Arriving/ M1/1/Arriving/ R1/0/Arriving/ R1/2/Arriving/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/,T1/0/Boarding/ M1/0/EnRoute/,0
+227,4,25601,168438,5,B2/0/Arriving/ M1/1/Arriving/ R1/0/Arriving/ R1/2/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/,B2/0/Arriving/ M1/1/Arriving/,170.938
+227,4,25837,170938,5,B2/0/Arriving/ M1/1/Arriving/ R1/0/Arriving/ R1/2/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/,B2/0/Arriving/ B1/0/EnRoute/,-172.438
+227,4,25982,172448,6,B2/0/Arriving/ M1/1/Arriving/ R1/0/Arriving/ R1/2/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/,B2/0/Arriving/ B4/0/EnRoute/,0
+227,4,26082,173500,6,R1/0/Boarding/ B2/0/Arriving/ M1/1/Arriving/ R1/2/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/,R1/0/Boarding/ B2/0/Arriving/,176
+227,4,26319,176000,6,R1/0/Boarding/ B2/0/Arriving/ M1/1/Arriving/ R1/2/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/,R1/0/Boarding/ B4/0/EnRoute/,-177.5
+227,4,26462,177508,0,R1/0/Boarding/ B2/0/Arriving/ M1/1/Arriving/ R1/2/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/,R1/0/Boarding/ B2/0/Arriving/,0
+227,4,26562,178562,0,R1/0/Boarding/ R1/2/Boarding/ B2/0/Arriving/ M1/1/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,0
+227,4,26778,180828,0,R1/0/Boarding/ R1/2/Boarding/ B2/0/Arriving/ M1/1/Arriving/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,0
+227,4,26791,180964,0,M1/1/Boarding/ R1/0/Boarding/ R1/2/Boarding/ B2/0/Arriving/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ R1/0/Boarding/,0
+227,4,26936,182513,1,M1/1/Boarding/ R1/0/Boarding/ R1/2/Boarding/ B2/0/Arriving/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ R1/2/Boarding/,0
+227,4,27169,184970,1,R1/0/Boarding/ R1/2/Boarding/ B2/0/Arriving/ M1/1/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,187.47
+227,4,27371,187097,1,R1/2/Boarding/ B2/0/Arriving/ M1/1/Departed/ R1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/2/Boarding/ B2/0/Arriving/,187.47
+227,4,27407,187474,1,R1/2/Boarding/ B2/0/Arriving/ M1/1/Departed/ R1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/2/Boarding/ T1/0/EnRoute/,-188.974
+227,4,27549,188984,2,R1/2/Boarding/ B2/0/Arriving/ M1/1/Departed/ R1/0/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/2/Boarding/ M1/0/EnRoute/,0
+227,4,27800,191637,2,B2/0/Arriving/ M1/1/Departed/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,B2/0/Arriving/ R1/2/Departed/,0
+227,4,28024,193989,3,B2/0/Arriving/ M1/1/Departed/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,B2/0/Arriving/ B1/0/EnRoute/,0
+227,4,28160,195417,3,B1/0/Arriving/ B2/0/Arriving/ M1/1/Departed/ R1/0/Departed/ R1/2/Departed/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ B2/0/Arriving/,197.917
+227,4,28372,197679,3,B1/0/Arriving/ B2/0/Arriving/ R1/0/Departed/ R1/2/Departed/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ B2/0/Arriving/,197.917
+227,4,28395,197918,3,B1/0/Arriving/ B2/0/Arriving/ R1/0/Departed/ R1/2/Departed/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ B4/0/EnRoute/,-199.418
+227,4,28444,198436,3,B1/0/Arriving/ R1/0/Departed/ R1/2/Departed/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ B4/0/EnRoute/,-199.418
+227,4,28515,199187,3,B1/0/Arriving/ R1/2/Departed/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ B4/0/EnRoute/,-199.418
+227,4,28537,199420,4,B1/0/Arriving/ R1/2/Departed/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ M1/1/EnRoute/,0
+227,4,28945,203719,4,B1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ M1/1/EnRoute/,0
+227,4,29012,204427,5,B1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ R1/0/EnRoute/,0
+227,4,29141,211970,6,B1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ T1/0/EnRoute/,0
+227,4,29205,212751,6,B1/0/Arriving/ M1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ M1/0/Arriving/,215.251
+227,4,29444,215255,6,B1/0/Arriving/ M1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ T1/0/EnRoute/,-216.755
+227,4,29606,216970,0,B1/0/Arriving/ M1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ M1/0/Arriving/,0
+227,4,30084,221974,1,B1/0/Arriving/ M1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,B1/0/Arriving/ R1/2/EnRoute/,0
+227,4,30269,223944,1,M1/0/Boarding/ B1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/0/Boarding/ B1/0/Arriving/,226.444
+227,4,30508,226446,1,M1/0/Boarding/ B1/0/Arriving/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/0/Boarding/ B2/0/EnRoute/,-227.946
+227,4,30628,227707,1,M1/0/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/0/Boarding/ B2/0/EnRoute/,-227.946
+227,4,30651,227946,2,M1/0/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/0/Boarding/ B4/0/EnRoute/,0
+227,4,30677,228216,2,M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/0/Departed/ B4/0/EnRoute/,0
+227,4,30892,230475,2,T1/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Arriving/ M1/0/Departed/,0
+227,4,31127,232948,3,T1/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Arriving/ M1/1/EnRoute/,0
+227,4,31605,237949,4,T1/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Arriving/ R1/0/EnRoute/,0
+227,4,31795,239942,4,T1/0/Boarding/ M1/1/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ M1/1/Arriving/,242.442
+227,4,31867,240697,4,T1/0/Boarding/ M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ M1/1/Arriving/,242.442
+227,4,31974,241817,4,M1/1/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Arriving/ T1/0/Departed/,-243.317
+227,4,32119,243323,5,M1/1/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Arriving/ R1/2/EnRoute/,0
+227,4,32597,248332,6,M1/1/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Arriving/ B1/0/EnRoute/,0
+227,4,33071,253339,0,M1/1/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Arriving/ B2/0/EnRoute/,0
+227,4,33125,253905,0,M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ B2/0/EnRoute/,0
+227,4,33197,254660,0,M1/1/Arriving/ R1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ R1/0/Arriving/,0
+227,4,33340,256172,0,M1/1/Arriving/ R1/0/Arriving/ R1/2/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,M1/1/Arriving/ R1/0/Arriving/,0
+227,4,33420,257009,0,M1/1/Boarding/ R1/0/Arriving/ R1/2/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ R1/0/Arriving/,0
+227,4,33548,258343,1,M1/1/Boarding/ R1/0/Arriving/ R1/2/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ R1/2/Arriving/,0
+227,4,33800,261016,1,R1/0/Arriving/ R1/2/Arriving/ M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Arriving/ B2/0/EnRoute/,0
+227,4,34023,263351,2,R1/0/Arriving/ R1/2/Arriving/ M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Arriving/ B4/0/EnRoute/,0
+227,4,34462,267950,2,R1/0/Boarding/ R1/2/Arriving/ M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ B4/0/EnRoute/,0
+227,4,34501,268358,3,R1/0/Boarding/ R1/2/Arriving/ M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ M1/0/EnRoute/,0
+227,4,34820,271684,3,R1/0/Boarding/ R1/2/Boarding/ M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,274.184
+227,4,34963,273200,3,R1/0/Boarding/ R1/2/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,274.184
+227,4,35058,274193,3,R1/0/Boarding/ R1/2/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ T1/0/EnRoute/,-275.693
+227,4,35202,275700,4,R1/0/Boarding/ R1/2/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,278.2
+227,4,35443,278210,4,R1/0/Boarding/ R1/2/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ B1/0/EnRoute/,-279.71
+227,4,35681,280710,5,R1/0/Boarding/ R1/2/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/0/Boarding/ R1/2/Boarding/,283.21
+227,4,35736,281284,5,R1/2/Boarding/ R1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ M1/0/EnRoute/ T1/0/EnRoute/,R1/2/Boarding/ R1/0/Departed/,-282.784
+227,4,35881,282792,5,R1/2/Boarding/ M1/0/Arriving/ R1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,R1/2/Boarding/ R1/0/Departed/,-282.784
+227,4,36120,285277,5,M1/0/Arriving/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,M1/0/Arriving/ R1/2/Departed/,-282.784
+227,4,36162,285715,6,M1/0/Arriving/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,M1/0/Arriving/ M1/1/EnRoute/,0
+227,4,36641,290720,0,M1/0/Arriving/ R1/0/Departed/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ T1/0/EnRoute/,M1/0/Arriving/ B2/0/EnRoute/,0
+227,4,36916,293585,0,M1/0/Arriving/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ T1/0/EnRoute/,M1/0/Arriving/ B2/0/EnRoute/,0
+227,4,36937,293809,0,M1/0/Boarding/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ T1/0/EnRoute/,M1/0/Boarding/ B2/0/EnRoute/,0
+227,4,37120,295721,1,M1/0/Boarding/ R1/2/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ T1/0/EnRoute/,M1/0/Boarding/ B4/0/EnRoute/,0
+227,4,37298,297587,1,M1/0/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/0/Boarding/ B4/0/EnRoute/,0
+227,4,37345,298083,1,M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/0/Departed/ B4/0/EnRoute/,0
+227,4,37598,300723,2,M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,T1/0/EnRoute/ B1/0/EnRoute/,0
+227,4,37923,304132,2,T1/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Arriving/ B1/0/EnRoute/,0
+227,4,38076,305732,3,T1/0/Arriving/ M1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/1/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Arriving/ R1/0/EnRoute/,0
+227,4,38499,310161,3,M1/1/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Arriving/ T1/0/Arriving/,312.661
+227,4,38739,312665,3,M1/1/Arriving/ T1/0/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Arriving/ R1/2/EnRoute/,-314.165
+227,4,38873,314078,3,T1/0/Boarding/ M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ R1/2/EnRoute/,-314.165
+227,4,38882,314172,4,T1/0/Boarding/ M1/1/Arriving/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,T1/0/Boarding/ B2/0/EnRoute/,0
+227,4,38974,315151,4,M1/1/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Arriving/ T1/0/Departed/,0
+227,4,39358,319177,5,M1/1/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Arriving/ B2/0/EnRoute/,0
+227,4,39837,324185,6,M1/1/Arriving/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Arriving/ B4/0/EnRoute/,0
+227,4,40096,326880,6,M1/1/Boarding/ T1/0/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/,M1/1/Boarding/ B4/0/EnRoute/,0
+227,4,40168,327637,6,M1/1/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ B4/0/EnRoute/,0
+227,4,40316,329193,0,M1/1/Boarding/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Boarding/ M1/0/EnRoute/,0
+227,4,40477,330877,0,M1/1/Departed/ B1/0/EnRoute/ B2/0/EnRoute/ B4/0/EnRoute/ M1/0/EnRoute/ R1/0/EnRoute/ R1/2/EnRoute/ T1/0/EnRoute/,M1/1/Departed/ M1/0/EnRoute/,0
