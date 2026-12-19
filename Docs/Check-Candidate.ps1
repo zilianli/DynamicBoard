@@ -14,7 +14,14 @@ $ui = Join-Path $PSScriptRoot '../DynamicBoard/UI'
 [xml]$xml = Get-Content -LiteralPath $Configuration -Raw
 $version = (Get-Content -LiteralPath $Launcher -Raw | ConvertFrom-Json).version
 $run = Select-String -LiteralPath $SceneLog -Pattern '^Game version: (\S+)' | Select-Object -Last 1
-if (!$run -or !$version -or $version -cne $run.Matches[0].Groups[1].Value -or $version -cne $xml.Publish.GameVersion.Value) {
+$target = $xml.Publish.GameVersion.Value
+# PDX accepts a major.minor.* series. Still require the exact installed build
+# in both the latest game log and the compatibility note for that series.
+$matchesSeries = $false
+if ($xml.Publish.ModId.Value -and $version -cmatch '^(\d+\.\d+)\.') {
+    $matchesSeries = $target -ceq "$($Matches[1]).*" -and $xml.Publish.LongDescription.Contains("Cities: Skylines II $version.")
+}
+if (!$run -or !$version -or $version -cne $run.Matches[0].Groups[1].Value -or ($version -cne $target -and !$matchesSeries)) {
     throw "Game version mismatch (launcher $version, config $($xml.Publish.GameVersion.Value)). Check the last run before changing the target."
 }
 $moduleId = (Get-Content "$ui/mod.json" -Raw | ConvertFrom-Json).id
@@ -68,18 +75,24 @@ try {
         $hashes.Remove($name)
     }
 } finally { $zip.Dispose() }
-# This project ships a 1024 px square PNG as publisher metadata, outside the runtime zip.
+# Keep older PNG releases verifiable. Paradox Mods uses a smaller JPEG.
 $thumbnail = $xml.Publish.Thumbnail.Value
-if ($thumbnail -cne 'Properties/Thumbnail.png') { throw 'Unexpected thumbnail path' }
+if ($thumbnail -cnotin 'Properties/Thumbnail.png','Properties/Thumbnail.jpg') { throw 'Unexpected thumbnail path' }
+if ($xml.Publish.ModId.Value) {
+    foreach ($asset in @($thumbnail) + $shots) {
+        if ((Get-Item -LiteralPath (Join-Path $AssetRoot $asset)).Length -gt 2MB) { throw "Paradox Mods image exceeds 2 MiB: $asset" }
+    }
+}
 $path = Join-Path $AssetRoot $thumbnail
 if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Missing thumbnail' }
 Add-Type -AssemblyName System.Drawing
 try { $picture = [Drawing.Bitmap]::new($path) }
 catch { throw 'Unreadable thumbnail' }
 try {
-    if ($picture.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid) { throw 'Thumbnail must be a PNG' }
+    $format = if ($thumbnail.EndsWith('.jpg')) { [Drawing.Imaging.ImageFormat]::Jpeg } else { [Drawing.Imaging.ImageFormat]::Png }
+    if ($picture.RawFormat.Guid -ne $format.Guid) { throw 'Thumbnail format mismatch' }
     if ($picture.Width -ne 1024 -or $picture.Height -ne 1024) { throw 'Unexpected thumbnail dimensions' }
     $null = $picture.GetPixel(1023,1023)
 } finally { $picture.Dispose() }
-"Verified $thumbnail 1024x1024 PNG. SHA256 $((Get-FileHash -LiteralPath $path).Hash)"
+"Verified $thumbnail 1024x1024 $format. SHA256 $((Get-FileHash -LiteralPath $path).Hash)"
 "Verified $version, current UI and $($expected.Count) package files. SHA256 $((Get-FileHash -LiteralPath $Package).Hash)"

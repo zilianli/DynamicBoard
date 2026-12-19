@@ -7,13 +7,15 @@
 Add street signs and live passenger information to Cities: Skylines II. Point visitors toward a landmark, put the next stop above a platform or show buses, trams, trains and metro services on one concourse board.
 
 **Windows x64 · 1.0.1 · Tested on 1.7.0f1**  
-[下载安装包 / Download](https://github.com/zilianli/DynamicBoard/releases/download/v1.0.1/DynamicBoard-1.0.1.zip) · [English guide](#english) · [反馈 / Issues](https://github.com/zilianli/DynamicBoard/issues)
+[Paradox Mods 订阅 / Subscribe](https://mods.paradoxplaza.com/mods/172836/Windows) · [手动安装 / Download ZIP](https://github.com/zilianli/DynamicBoard/releases/download/v1.0.1/DynamicBoard-1.0.1.zip) · [English guide](#english) · [反馈 / Issues](https://github.com/zilianli/DynamicBoard/issues)
 
 <br clear="right" />
 
 ## 中文使用指南
 
-退出游戏，备份常用存档。将安装包中的六个文件解压到下面的目录，确保打开目录就能看到 `DynamicBoard.dll`。更新时先把旧版移到 Mods 外，避免和订阅版重复加载。
+**订阅安装**　在 Paradox Mods 搜索 `172836` 或 `Dynamic Boards`，将「动态标牌」添加到当前播放集。已手动安装的玩家请先退出游戏，把本地版移出 Mods 目录，避免重复加载。订阅后跳过下方手动安装步骤。
+
+**手动安装**　退出游戏，备份常用存档。将安装包中的六个文件解压到下面的目录，确保打开目录就能看到 `DynamicBoard.dll`。更新时先把旧版移到 Mods 外。
 
 ```text
 %USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II\Mods\DynamicBoard
@@ -27,7 +29,9 @@ Add street signs and live passenger information to Cities: Skylines II. Point vi
 
 ## English
 
-Close the game and back up your save. Extract the six release files into the folder above, with `DynamicBoard.dll` directly inside it. Keep only one installed copy. The internal folder name remains **DynamicBoard** for compatibility.
+**Subscribe.** Find `172836` or `Dynamic Boards` in Paradox Mods and add it to your active playset. If you installed a local copy, close the game and move that copy outside Mods before enabling the subscription. Skip manual installation if you subscribe.
+
+**Manual installation.** Close the game and back up your save. Extract the six release files into the folder above, with `DynamicBoard.dll` directly inside it. Keep only one installed copy. The internal folder name remains **DynamicBoard** for compatibility.
 
 1. **Place a sign.** Open **DB** or press **Alt+Shift+B**. Choose 街牌 for directions or 信息牌 for a transit display. Choose a shape and click on the map.
 2. **Connect it.** In 编辑 (Edit), click a blue marker. Orange marks the hovered or selected sign. Add up to six destinations to a street sign. For transit boards, open 站点 (Stops) and choose automatic detection or select platforms manually.

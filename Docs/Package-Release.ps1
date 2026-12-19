@@ -30,7 +30,7 @@ foreach ($f in $files) {
 }
 New-Item -ItemType Directory -Path "$out/Content","$out/Properties" | Out-Null
 foreach ($f in $files) { Copy-Item -LiteralPath "$src/$f" -Destination "$out/Content" }
-foreach ($f in 'Thumbnail.png','PublishConfiguration.xml','station.png','layout.png','palette.png','resources.png') {
+foreach ($f in 'Thumbnail.png','Thumbnail.jpg','PublishConfiguration.xml','station.png','layout.png','palette.png','resources.png') {
     Copy-Item -LiteralPath "$project/Properties/$f" -Destination "$out/Properties"
 }
 $entries = @(Get-ChildItem -LiteralPath "$out/Content" -File | Sort-Object Name)
