@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+DynamicBoard/UI/node_modules/
+DynamicBoard/UI/build/
+Logs/

@@ -1,0 +1,56 @@
+﻿<Publish>
+	<!--Id must be set in order to update existed mod. it is not required for publishing mod for the first time-->
+	<ModId Value="" />
+	<!--Name of the mod to display to players-->
+	<DisplayName Value="Dynamic Boards | 动态标牌" />
+	<!--Short description of the mod-->
+	<ShortDescription Value="Custom street signs and live departure boards for buses, trams, trains and subways" />
+	<!--Long description of the mod. Single line or multi line. Supports minimal markdown subset-->
+	<LongDescription>
+Open Dynamic Boards with Alt+Shift+B or the DB button.
+
+In Edit mode, click a blue marker to select a sign. Hovered and selected signs are marked in orange.
+
+Point up to six street sign arms towards nearby destinations. Each arm can have its own colours and label. Placing or editing a sign updates it immediately. Nearby signs check their targets about once a minute.
+
+Choose a platform sign or a concourse board and filter services by transport type. Boarding and approaching vehicles take priority. The narrow upright queue shows the destination, next stop and waiting passenger count where available. Wide boards can show the origin, destination and next stop for the selected direction. Arrival information uses service states without a minute countdown.
+
+Preview your edits and choose an installed Windows font, size, alignment, bold or italic. Open 自定义资源 to add local images and fonts.
+
+Choose Chinese, German, French or Italian layouts. Add scrolling text, posters or a rotating panel with up to three local PNG images. Custom fonts and images must also be available on any other computer loading the save.
+
+Set the sign content distance to 150 or 200 metres. Farther away, only the model and solid colours remain until the model distance is reached.
+
+At busy interchanges use four or six rows, or filter by transport type. On small screens, frequent arrivals can interrupt other services for over a minute. For bug reports please include the game and mod versions, transport type, sign size, layout and steps to reproduce.
+
+动态标牌支持公交、电车、地铁和火车。中、大横牌可按站台方向显示起终点和下一站。选择「排版」即可调整字号、对齐、粗体和斜体，直接选用本机字体。「自定义资源」可导入图片与字体。
+
+按 Alt+Shift+B 或点击 DB 打开。进入编辑后，点击蓝色标记选牌，悬停或已选标牌显示橙色标记。支持多臂街牌、站台小牌、门厅大牌和本地 PNG 轮播。动态队列优先显示停靠和即将到站的车辆。窄立牌右侧显示候车人数，缺少数据时显示横线。
+
+繁忙枢纽建议使用四行或六行，或按交通方式筛选。小屏的普通方向可能超过一分钟未能连续显示。牌面内容距离默认 150 米。跨电脑读档时需另行复制自定义字体和图片。反馈问题时请附游戏及模组版本、牌型、线路、排版和复现步骤。
+	</LongDescription>
+	<Thumbnail Value="Properties/Thumbnail.png" />
+	<!--Screenshot, can be set multiple times-->
+	<Screenshot Value="Properties/station.png" />
+	<Screenshot Value="Properties/layout.png" />
+	<Screenshot Value="Properties/palette.png" />
+	<Screenshot Value="Properties/resources.png" />
+	<!--Tag, can be set multiple times-->
+	<Tag Value="" />
+	<!--Link to the forum post where the mod can be discussed-->
+	<ForumLink Value="" />
+	<!--Version of the mod-->
+	<ModVersion Value="1.0.1" />
+	<!--Recommended version of the base game to use the mod-->
+	<GameVersion Value="1.7.0f1" />
+	<!--Dependency for the mod, can be set multiple times-->
+	<Dependency Id="" />
+	<!--Required DLC, can be set multiple times. Supported values are "Landmark Buildings", "San Fransisco Set", "Beach Properties", "Urban Promenades", "Modern Architecture"-->
+	<RequiredDLC Value="" />
+	<!--Change log for new version. Single line or multi line. Supports minimal markdown subset-->
+	<ChangeLog Value="Preview sign textures, choose installed Windows fonts, adjust typography and see the next stop on wide boards. 编辑器预览牌面贴图，支持选择 Windows 字体、调整字号、对齐、粗体和斜体，宽屏增加下一站。" />
+	<!--<ChangeLog>
+	</ChangeLog>-->
+	<!--External link, can be set multiple times. supported types are "discord", "github", "youtube", "twitch", "twitter", "x", "paypal", "patreon", "buymeacoffee", "kofi", "crowdin", "gitlab", "gofundme", "bluesky"-->
+	<ExternalLink Type="" Url="" />
+</Publish>

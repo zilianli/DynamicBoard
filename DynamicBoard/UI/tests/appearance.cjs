@@ -1,0 +1,591 @@
+// Run with node tests/appearance.cjs. No game or web browser required.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const ts = require("typescript");
+const React = require("react");
+const {renderToStaticMarkup} = require("react-dom/server");
+const calls = [];
+const state = {isToolActive:true, activeMode:1, placementMount:1, placementSize:1};
+const modules = {
+  "react":React, "react/jsx-runtime":require("react/jsx-runtime"),
+  "cs2/api":{bindValue:(_,key,fallback)=>({key,fallback}),
+    useValue:({key,fallback})=>state[key]??fallback, trigger:(...args)=>calls.push(args)},
+  "./DynamicBoardPanel.module.scss":{}
+};
+function load(name) {
+  const source = fs.readFileSync(__dirname+"/../src/"+name,"utf8");
+  const js = ts.transpileModule(source,{fileName:name,compilerOptions:{
+    target:ts.ScriptTarget.ES2020, module:ts.ModuleKind.CommonJS,
+    esModuleInterop:true, jsx:ts.JsxEmit.ReactJSX}}).outputText;
+  const out = {};
+  new Function("exports","require",js)(out, key=>{
+    assert.ok(modules[key], key);
+    return modules[key];
+  });
+  return out;
+}
+modules.bindings=load("bindings.ts");
+const picker=modules["./AppearancePicker"]=load("mods/AppearancePicker.tsx");
+const palette=modules["./Palette"]=load("mods/Palette.tsx");
+modules["./DockPreview"]=load("mods/DockPreview.tsx");
+modules["./BoardModules"]=load("mods/BoardModules.tsx");
+const {DynamicBoardPanel}=load("mods/DynamicBoardPanel.tsx");
+const render=(c,props)=>renderToStaticMarkup(React.createElement(c,props));
+function buttons(node) {
+  if(!React.isValidElement(node))return [];
+  return node.type==="button"?[node]:React.Children.toArray(node.props.children).flatMap(buttons);
+}
+let count=0;
+for(const mount of [0,1,2,3]){
+  const street=mount===0;
+  const field=street?"streetShape":mount===2?"standStyle":"panelShape";
+  for(const value of street?[0,1,2]:[0,1])for(const showFrame of [false,true]){
+    const appearance={streetShape:2,panelShape:1,standStyle:1,showFrame,[field]:value};
+    const props={street,mount,appearance};
+    const choices=buttons(picker.AppearancePicker(props));
+    const frame=!street&&mount!==2;
+    assert.equal(choices.length,street?3:frame?3:2);
+    choices.forEach((button,i)=>{
+      const toggle=frame&&i===0;
+      const index=i-Number(frame);
+      assert.equal(button.props["aria-pressed"],toggle?showFrame:index===value);
+      button.props.onClick();
+      const a=toggle?{...appearance,showFrame:!showFrame}:{...appearance,[field]:index};
+      assert.deepEqual(calls.pop(),["dynamicBoard","setAppearance",a.streetShape,a.panelShape,a.showFrame,a.standStyle]);
+    });
+    Object.assign(state,{activeMode:street?1:2,placementMount:mount,appearanceJson:JSON.stringify(appearance)});
+    assert.ok(render(DynamicBoardPanel).includes(render(picker.AppearancePicker,props)));
+    count++;
+  }
+}
+state.placementSize=3;
+state.placementMount=1;
+state.appearanceJson="bad json";
+const html=render(DynamicBoardPanel);
+assert.match(html,/极简超薄/);
+assert.doesNotMatch(html,/圆角矩形/);
+const sign={bgColor:"#123456",mode:0,targets:[{armKey:"1:1/2:1",name:"市中心",distance:"350 m"}]};
+const streetHtml=render(palette.Palette,{sign});
+assert.match(streetHtml,/市中心/);
+assert.doesNotMatch(streetHtml,/滚动字/);
+const infoHtml=render(palette.Palette,{sign:{...sign,mode:1,infoBoard:{stationName:"中央站",rows:[{dest:"机场"}]}}});
+assert.match(infoHtml,/中央站/);
+assert.match(infoHtml,/机场/);
+assert.match(infoHtml,/滚动字/);
+console.log(count+" appearance cases + Totem fallback + both palettes passed");
+
+const dock=modules["./DockPreview"];
+const rows=["B1","T1","M1","R1","B2"].map((line,i)=>({
+  line,routeIndex:i,routeVersion:1,dest:"终点"+i,status:"运行中",color:"#226699"
+}));
+const info={...sign,mode:1,entityIndex:1,infoBoard:{stationName:"中央站",rows,stopCount:4}};
+let clicked;
+const board=dock.DockPreview({sign:info,onRoute:row=>clicked=row});
+for (const emptyPrompt of ["请选择车站或站台","附近无匹配站点，请检查交通类型","已选站点无匹配站台，请检查交通类型","本站暂无停靠线路"]) {
+  const empty={...info,infoBoard:{...info.infoBoard,rows:[],emptyPrompt}};
+  const markup=render(dock.DockPreview,{sign:empty});
+  assert.ok(markup.includes(emptyPrompt));
+  assert.doesNotMatch(markup,/暂无匹配线路/);
+  assert.ok(!render(dock.DockPreview,{sign:empty,poster:"换乘指引|向左走"}).includes(emptyPrompt));
+  assert.ok(!render(dock.DockPreview,{sign:{...info,infoBoard:{...info.infoBoard,emptyPrompt}}}).includes(emptyPrompt));
+}
+assert.equal(buttons(board).length,4);
+const queue={...info,layoutPreset:4,previewSlots:6,infoBoard:{...info.infoBoard,
+  rows:[{...rows[0],status:"即将进站",passed:"东门",upcoming:"西口"},...rows,...rows]}};
+const queueHtml=render(dock.DockPreview,{sign:queue});
+assert.equal(buttons(dock.DockPreview({sign:queue})).length,6);
+assert.equal((queueHtml.match(/上站 东门/g)||[]).length,1);
+assert.equal((queueHtml.match(/下站 西口/g)||[]).length,1);
+assert.match(render(dock.DockPreview,{sign:{...queue,bgColor:"#ffffff",lightBackground:true}}),/#7c4200/);
+assert.doesNotMatch(render(dock.DockPreview,{sign:{...queue,infoBoard:info.infoBoard}}),/上站|下站/);
+buttons(board)[2].props.onClick();
+assert.equal(clicked,rows[2]);
+buttons(dock.DockPreview({sign,onArm:i=>clicked=i}))[0].props.onClick();
+assert.equal(clicked,0);
+buttons(dock.Themes({items:[{name:"城际绿白"}]}))[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","applyStylePreset","城际绿白"]);
+Object.assign(state,{activeMode:0,selectedSignJson:JSON.stringify(info)});
+const selectedHTML=render(DynamicBoardPanel);
+assert.match(selectedHTML,/管理站点/);
+assert.match(selectedHTML,/完成并继续放置/);
+assert.doesNotMatch(selectedHTML,/确认删除/);
+state.activeMode=4;
+assert.match(render(DynamicBoardPanel),/结束点选/);
+state.activeMode=5;
+assert.match(render(DynamicBoardPanel),/取消移动/);
+state.activeMode=2;
+assert.doesNotMatch(render(DynamicBoardPanel),/管理站点|完成并继续放置/);
+state.isToolActive=false;
+assert.equal(render(DynamicBoardPanel),"");
+console.log("Dock modes, preview selection and preset routing passed");
+
+// Retain local state across clicks while keeping the game's binding transport mocked.
+const slots=[];
+let cursor=0;
+modules.react={...React,useEffect:()=>{},useMemo:fn=>fn(),useState:initial=>{
+  const index=cursor++;
+  if(index>=slots.length) slots.push(initial);
+  return [slots[index],value=>slots[index]=typeof value==="function"?value(slots[index]):value];
+}};
+const Interactive=load("mods/DynamicBoardPanel.tsx").DynamicBoardPanel;
+function rerender() { cursor=0; return Interactive(); }
+function findText(node,text) {
+  if(!React.isValidElement(node)) return [];
+  const children=node.props.children;
+  if(children===text) return [node];
+  return React.Children.toArray(children).flatMap(child=>findText(child,text));
+}
+// A draft follows the building even if its tier changes or its name is duplicated.
+const armA={armKey:"9:1/5:2",name:"市中心",distance:"80m"};
+const armB={...armA,armKey:"9:1/6:2"};
+function streetView(...targets){
+  state.selectedSignJson=JSON.stringify({...sign,entityIndex:9,targets});
+  return rerender();
+}
+state.isToolActive=true;
+state.activeMode=0;
+findText(streetView(armA,armB),"目的地")[0].props.onClick();
+findText(streetView(armA,armB),"定制")[0].props.onClick();
+function aliasInput(view) {
+  function inputs(node) {
+    if(!React.isValidElement(node)) return [];
+    if(node.type==="input" && node.props.placeholder?.includes("建筑原名")) return [node];
+    return React.Children.toArray(node.props.children).flatMap(inputs);
+  }
+  const hits=inputs(view);
+  assert.equal(hits.length,1);
+  return hits[0].props;
+}
+const swappedView=()=>streetView(armB,{...armA,name:"中心广场"});
+const untouched=calls.length;
+assert.equal(findText(swappedView(),"留空跟随建筑").length,1,"Cohtml may hide placeholders");
+assert.equal(aliasInput(swappedView()).value,"","automatic name must not become a permanent alias");
+findText(swappedView(),"应用")[0].props.onClick?.();
+assert.equal(calls.length,untouched);
+const exact="站".repeat(19)+"🚉";
+assert.equal(Buffer.byteLength(exact),61);
+for(const value of [exact+"A","站".repeat(21),"A".repeat(62)]){
+  aliasInput(swappedView()).onChange({target:{value}});
+  const view=swappedView();
+  assert.equal(aliasInput(view).value,value,"keep draft for IME editing");
+  const apply=findText(view,"应用")[0].props;
+  assert.equal(apply.disabled,true);
+  apply.onClick?.();
+  assert.equal(calls.length,untouched,"reject too-long drafts before transport");
+}
+// QA121 observed Cohtml composition changes: Chinese candidate commit can cross the byte limit again.
+for(const tail of ["xue","xu","徐",""]){
+  const value="1".repeat(59)+tail;
+  aliasInput(swappedView()).onChange({target:{value}});
+  const view=swappedView(), n=Buffer.byteLength(value);
+  assert.equal(findText(view,"留空跟随建筑").length,1);
+  assert.equal(findText(view,n+"/61 字节").length,1);
+  assert.equal(findText(view,"应用")[0].props.disabled,n>61);
+}
+findText(swappedView(),"默认")[0].props.onClick();
+assert.equal(aliasInput(swappedView()).value,"");
+assert.equal(calls.length,untouched,"discard an unsaved draft without refreshing the street sign");
+aliasInput(swappedView()).onChange({target:{value:"  "+exact+"  "}});
+const swapped=swappedView();
+assert.ok(!findText(swapped,"应用")[0].props.disabled);
+findText(swapped,"应用")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setTargetLabel",armA.armKey,exact]);
+const saved=()=>streetView(armB,{...armA,customLabel:exact,name:exact});
+assert.equal(aliasInput(saved()).value,exact);
+findText(saved(),"应用")[0].props.onClick?.();
+assert.equal(calls.length,untouched);
+aliasInput(saved()).onChange({target:{value:"不保存"}});
+findText(saved(),"定制")[1].props.onClick();
+findText(saved(),"定制")[1].props.onClick();
+assert.equal(aliasInput(saved()).value,exact);
+assert.equal(calls.length,untouched);
+findText(saved(),"默认")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setTargetLabel",armA.armKey,""]);
+assert.equal(aliasInput(swappedView()).value,"");
+function getPreview(node) {
+  if (!React.isValidElement(node)) return;
+  if (node.type===dock.DockPreview) return node.props;
+  for(const child of React.Children.toArray(node.props.children)){
+    const props=getPreview(child);
+    if(props)return props;
+  }
+}
+getPreview(swappedView()).onArm(0);
+assert.equal(aliasInput(swappedView()).value,"");
+getPreview(saved()).onArm(1);
+assert.equal(aliasInput(saved()).value,exact);
+aliasInput(saved()).onChange({target:{value:"  "}});
+findText(saved(),"应用")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setTargetLabel",armA.armKey,""]);
+console.log("Street automatic naming, cancel, reset and UTF-8 boundaries passed");
+findText(swapped,"↑")[1].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","moveTarget",armA.armKey,-1]);
+findText(swapped,"×")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","removeTarget",armB.armKey]);
+assert.equal(findText(streetView(armA),"自定义目的地名称").length,1);
+assert.equal(findText(streetView(armB,{...armA,armKey:"9:1/5:3"}),"自定义目的地名称").length,0);
+console.log("Street target identity across rename, reorder, removal and index reuse passed");
+slots.length=0;
+const boundTargets=[{name:"西站",kind:"火车",entityIndex:29,entityVersion:7,routes:0,noMatchingPlatform:true},
+  {name:"东站",kind:"地铁",entityIndex:31,entityVersion:3,routes:1}];
+const filtered={...queue,infoBoard:{...queue.infoBoard,rows:[...rows, {...rows[0],dest:"反向站"}],
+  hasBoundStop:true,boundTargets,nearbyCandidates:[],transportMask:8}};
+Object.assign(state,{isToolActive:true,activeMode:0,selectedSignJson:JSON.stringify(filtered)});
+const compact=rerender();
+assert.equal(findText(compact,"4 个站台 · 5 条线路").length,1);
+findText(compact,"管理站点")[0].props.onClick();
+const editor=rerender();
+assert.equal(findText(editor,"内容预览 · 最多 6 行").length,1);
+assert.equal(findText(editor,"未匹配").length,1);
+for(const [i,bt] of boundTargets.entries()){
+  findText(editor,"×")[i].props.onClick();
+  assert.deepEqual(calls.pop(),["dynamicBoard","removeTransitTarget",bt.entityIndex,bt.entityVersion]);
+}
+findText(editor,"线路")[0].props.onClick();
+const routeTab=rerender();
+assert.equal(findText(routeTab,"终点0").length,1);
+assert.equal(findText(routeTab,"反向站").length,0);
+assert.equal(findText(routeTab,"改向").length,5);
+console.log("Filtered binding removal, route identity and preview capacity passed");
+// QA122: equality at the UTF-8 payload boundary, and suppression of no-op / overflow requests.
+function inputs122(node){
+  if(!React.isValidElement(node))return [];
+  if(node.type==="input")return [node.props];
+  return React.Children.toArray(node.props.children).flatMap(inputs122);
+}
+function field122(placeholder){
+  const input=inputs122(rerender()).find(p=>p.placeholder===placeholder);
+  assert.ok(input,placeholder);
+  return input;
+}
+function button122(label,index=0){
+  const b=findText(rerender(),label)[index];
+  assert.ok(b,label);
+  return b.props;
+}
+function check122(placeholder,label,index,limit,action,...args){
+  const before=calls.length;
+  const input=()=>field122(placeholder);
+  const apply=()=>button122(label,index);
+  assert.equal(input().value,"",action+" should not copy automatic content");
+  apply().onClick?.();
+  assert.equal(calls.length,before,action+" no change");
+  const exact="站".repeat((limit-4)/3)+"🚉"+"a".repeat((limit-4)%3);
+  assert.equal(Buffer.byteLength(exact),limit);
+  for(const suffix of ["a","站","🚉"]){
+    const value=exact+suffix;
+    input().onChange({target:{value}});
+    assert.equal(input().value,value);
+    assert.equal(apply().disabled,true,action);
+    apply().onClick?.();
+    assert.equal(calls.length,before,action+" overflow");
+  }
+  input().onChange({target:{value:"  "+exact+"  "}});
+  assert.ok(!apply().disabled,action);
+  apply().onClick();
+  assert.deepEqual(calls.pop(),["dynamicBoard",action,...args,exact]);
+  if(action!=="setRouteOverride")assert.equal(input().value,exact);
+}
+button122("改向").onClick();
+check122("输入自定义起终点或方向","保存",0,61,"setRouteOverride",rows[0].routeIndex,rows[0].routeVersion);
+const mocked122={...filtered,enableScrollZone:true,panelLayout:"",infoBoard:{...filtered.infoBoard,rows:filtered.infoBoard.rows.map(r=>r.routeIndex===rows[0].routeIndex?{...r,hasCustomOverride:true,dest:"南站 - 北站"}:r)}};
+state.selectedSignJson=JSON.stringify(mocked122);
+button122("改向").onClick();
+assert.equal(field122("输入自定义起终点或方向").value,"南站 - 北站");
+button122("重置").onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setRouteOverride",rows[0].routeIndex,rows[0].routeVersion,""]);
+button122("站点").onClick();
+check122(mocked122.infoBoard.stationName,"改名",0,61,"setStationName");
+button122("排版").onClick();
+check122("如：1号站台 · 往市区方向","应用",0,61,"setHeaderSubtitle");
+check122("输入底部滚动公告文案","应用",1,125,"setScrollNoticeText");
+button122("换乘大厅").onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setHeaderSubtitle","换乘大厅"]);
+button122("排队候车提醒").onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setScrollNoticeText","请依次排队候车 · 注意站台安全"]);
+state.availableFontsJson=JSON.stringify(["Default","win:msyh.ttc","Local.ttf"]);
+state.selectedSignJson=JSON.stringify({...mocked122,textScale:105,textAlign:2,textFlags:1});
+for(const [label,args] of [["放大",[110,2,1]],["居右",[105,3,1]],["斜体",[105,2,3]],["恢复默认",[100,0,0]]]){
+  button122(label).onClick();
+  assert.deepEqual(calls.pop(),["dynamicBoard","setTypography",...args]);
+}
+button122("微软雅黑").onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setFont","win:msyh.ttc"]);
+button122("自定义资源").onClick();
+button122("刷新资源").onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","refreshAssets"]);
+button122("Local.ttf").onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setFont","Local.ttf"]);
+state.previewImages=JSON.stringify([String(mocked122.entityIndex),"data:image/png;base64,QUJD"]);
+assert.match(renderToStaticMarkup(rerender()),/data:image\/png;base64,QUJD/);
+state.previewImages=JSON.stringify(["9999999","data:image/png;base64,QUJD"]);
+assert.doesNotMatch(renderToStaticMarkup(rerender()),/data:image\/png;base64,QUJD/);
+delete state.previewImages;
+delete state.availableFontsJson;
+button122("排版").onClick();
+console.log("Typography controls, resource imports and selection-scoped preview passed");
+state.selectedSignJson=JSON.stringify(filtered);
+console.log("Station, route, subtitle, notice and preset UTF-8 payload checks passed");
+const mod=load("mods/BoardModules.tsx");
+assert.ok(!mod.valid(mod.decode("H:0,0,20,4;0,3,20,17;-;-")));
+assert.ok(mod.valid(mod.decode("P:0,0,20,5;0,5,20,15;-;-")));
+slots.length=0;
+function draw(){
+  cursor=0;
+  return mod.BoardModules({sign:{...filtered,size:2,ads:["","",""]},edit:true,files:["广告.png","蓝.png"]});
+}
+findText(draw(),"右侧广告")[0].props.onClick();
+findText(draw(),"广告.png")[0].props.onClick();
+findText(draw(),"2 · 空")[0].props.onClick();
+findText(draw(),"蓝.png")[0].props.onClick();
+assert.ok(renderToStaticMarkup(draw()).includes("1 · 广告.png"));
+assert.ok(renderToStaticMarkup(draw()).includes("2 · 蓝.png"));
+findText(draw(),"完整显示")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setPngFitMode",2]);
+const unsaved=renderToStaticMarkup(draw());
+assert.ok(unsaved.indexOf("应用分区")<unsaved.indexOf("把 PNG"),"apply must precede long asset lists");
+assert.equal(findText(draw(),"应用分区").length,1);
+findText(draw(),"应用分区")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setAds","广告.png","蓝.png",""]);
+assert.deepEqual(calls.pop(),["dynamicBoard","setPanels","H:0,0,20,4;0,4,14,14;0,18,20,2;14,4,6,14"]);
+findText(draw(),"站台单班")[0].props.onClick();
+assert.match(renderToStaticMarkup(draw()),/终点0/);
+assert.doesNotMatch(renderToStaticMarkup(draw()),/终点1|反向站/);
+findText(draw(),"门厅多行")[0].props.onClick();
+assert.match(renderToStaticMarkup(draw()),/终点1/);
+findText(draw(),"右侧广告")[0].props.onClick();
+findText(draw(),"车站自动")[0].props.onClick();
+assert.match(renderToStaticMarkup(draw()),/广告\.png\s+\/\s+蓝\.png/);
+findText(draw(),"应用分区")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setAds","广告.png","蓝.png",""]);
+assert.deepEqual(calls.pop(),["dynamicBoard","setPanels","A:0,0,20,4;0,4,14,14;0,18,20,2;14,4,6,14"]);
+findText(draw(),"无广告")[0].props.onClick();
+findText(draw(),"应用分区")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setAds","广告.png","蓝.png",""]);
+assert.deepEqual(calls.pop(),["dynamicBoard","setPanels","A:0,0,20,4;0,4,20,14;0,18,20,2;-"]);
+// Advertising geometry and station mode must be independent in either click order.
+for(const [mode,kind] of [["车站自动","A"],["站台单班","P"],["门厅多行","H"]]){
+  for(const [ad,geometry] of [["右侧广告",":0,0,20,4;0,4,14,14;0,18,20,2;14,4,6,14"],
+                              ["底部广告",":0,0,20,3;0,3,20,11;-;0,14,20,6"]]){
+    for(const order of [[mode,ad],[ad,mode]]){
+      slots.length=0;
+      for(const label of order)findText(draw(),label)[0].props.onClick();
+      findText(draw(),"应用分区")[0].props.onClick();
+      assert.deepEqual(calls.pop(),["dynamicBoard","setPanels",kind+geometry],order.join(" → "));
+    }
+  }
+}
+slots.length=0;
+cursor=0;
+const rail={...filtered,size:0,autoSingle:true,ads:["广告.png","",""],panelLayout:"A:0,0,20,4;0,4,14,14;0,18,20,2;14,4,6,14",
+  infoBoard:{...filtered.infoBoard,rows:[{...rows[0],dest:"火车站（中型）#1 → 火车站（中型）#3"}]}};
+const railView=renderToStaticMarkup(mod.BoardModules({sign:rail,edit:false,files:[]}));
+assert.match(railView,/火车站（中型）#1<\/div><div[^>]*>→ 火车站（中型）#3/);
+cursor=0;
+rail.infoBoard.rows[0].dest="国际航空港城际客运铁路综合换乘中心航站楼#1 → 国际航空港城际客运铁路综合换乘中心航站楼#3";
+rail.size=3;
+const narrowView=renderToStaticMarkup(mod.BoardModules({sign:{...rail,layoutPreset:0,overflowMode:1},edit:true,files:[]}));
+assert.match(narrowView,/…[^<]*#1<\/div><div[^>]*>→ [^<]*…[^<]*#3/);
+// DynamicQueue on a totem uses fixed cells even with forced scrolling.
+const portraitRow={...rail.infoBoard.rows[0],line:"R1",portraitDest:"火车站#3",portraitNext:"中央站#2",
+  portraitStatus:"将进站",portraitWait:"23",passed:"旧站",upcoming:"旧下站"};
+const portraitSign={...rail,layoutPreset:4,overflowMode:1,ads:["","",""],
+  infoBoard:{...rail.infoBoard,rows:[portraitRow]}};
+function queuePreview(sign,edit=false,files=[]){
+  slots.length=0;
+  cursor=0;
+  return renderToStaticMarkup(mod.BoardModules({sign,edit,files}));
+}
+for(const html of [render(dock.DockPreview,{sign:portraitSign}),queuePreview(portraitSign),queuePreview(portraitSign,true)]){
+  for(const field of ["R1","将进站","开往 火车站#3","下一站 中央站#2","等候","23"])
+    assert.ok(html.includes(">"+field+"<"),field);
+  assert.doesNotMatch(html,/国际航空港|旧站|旧下站|分钟/);
+}
+const portraitMulti={...portraitSign,autoSingle:false,infoBoard:{...rail.infoBoard,rows:[
+  {...portraitRow,portraitWait:"0"}, {...portraitRow,portraitDest:"火车站#1",portraitWait:"",portraitNext:""}]}};
+const multiView=queuePreview(portraitMulti);
+assert.match(multiView,/>等候<\/div><div>0<\/div>/);
+assert.match(multiView,/>等候<\/div><div>—<\/div>/);
+assert.match(multiView,/>开往 火车站#1<\/div>/);
+assert.match(multiView,/>下一站 —<\/div>/);
+assert.doesNotMatch(multiView,/选择 PNG|旧下站/);
+assert.match(queuePreview({...portraitMulti,ads:["车站.png","",""]}),/车站\.png/);
+assert.match(queuePreview(portraitMulti,true),/选择 PNG/);
+const missingAd={...portraitMulti,ads:["海报.png","",""]};
+assert.doesNotMatch(queuePreview(missingAd,false,["","广告.png"]),/海报.png|选择 PNG|width:70%/);
+assert.match(queuePreview(missingAd,true,["","广告.png"]),/海报.png/);
+assert.match(queuePreview(missingAd,false,[""]),/海报.png/);
+assert.match(queuePreview(missingAd,false,["海报.PNG"]),/海报.png/);
+const arrivals=["运行中","即将进站","正在上下客","已出站","正在上下客"].map((status,i)=>({
+  ...portraitRow,status,portraitStatus:status,line:"M1",dest:"方向"+i,portraitDest:"方向"+i
+}));
+for(const size of [2,3]){
+  const sign={...portraitMulti,size,previewSlots:3,infoBoard:{...portraitMulti.infoBoard,rows:arrivals}};
+  assert.deepEqual(dock.previewRows(sign,5),[2,4,1,0,3].map(i=>arrivals[i]));
+  assert.deepEqual(dock.previewRows(sign,3),[2,4,1].map(i=>arrivals[i]));
+  assert.deepEqual(arrivals.map(r=>r.dest),["方向0","方向1","方向2","方向3","方向4"]);
+  const preview=dock.DockPreview({sign,onRoute:r=>clicked=r});
+  buttons(preview)[1].props.onClick();
+  assert.equal(clicked,arrivals[4]);
+  const html=renderToStaticMarkup(preview);
+  assert.doesNotMatch(html,/方向0|方向3/);
+  for(const view of [html,queuePreview(sign)]){
+    assert.match(view,/方向2.*方向4.*方向1/);
+    assert.match(view,/#43ec90/);
+    assert.match(view,/#ffca46/);
+    assert.match(view,/#226699/);
+  }
+  assert.match(queuePreview(sign),/#f5f5f5/);
+  const pale=queuePreview({...sign,bgColor:"#ffffff",lightBackground:true});
+  for(const color of ["#1c1c1c","#005830","#7c4200"])assert.ok(pale.includes(color));
+  assert.deepEqual(dock.previewRows({...sign,layoutPreset:0},3),arrivals.slice(0,3));
+}
+const wideQueue=queuePreview({...portraitSign,size:2});
+assert.doesNotMatch(wideQueue,/>等候<|>开往 /);
+assert.match(wideQueue,/#1<\/div><div[^>]*>→ [^<]*#3/);
+slots.length=0;
+cursor=0;
+const hallRows=[
+  {...rows[0],line:"R1",dest:"火车站（中型）#1 → 火车站（中型）#3",status:"即将进站"},
+  {...rows[0],line:"B1",dest:"欧式公交站牌#1 → 欧式公交站牌#1（环线）",status:"正在上下客"},
+  {...rows[0],line:"T1",dest:"北站 → 南站",status:"运行中"},
+  {...rows[0],line:"R1",dest:"火车站（中型）#3 → 火车站（中型）#1",status:"正在上下客"},
+  ...rows.slice(0,2)
+];
+const hall={...rail,size:2,autoSingle:false,infoBoard:{...rail.infoBoard,rows:hallRows}};
+const hallView=renderToStaticMarkup(mod.BoardModules({sign:hall,edit:false,files:[]}));
+assert.match(hallView,/#1\s*→[^<]*#3</);
+assert.match(hallView,/#1\s*→[^<]*#1（环线）</);
+assert.match(hallView,/北站 → 南站/);
+assert.match(hallView,/#3\s*→[^<]*#1</);
+cursor=0;
+slots.length=0;
+const wideHall=renderToStaticMarkup(mod.BoardModules({sign:{...hall,panelLayout:"H:0,0,20,4;0,4,20,16;-;-"},edit:false,files:[]}));
+assert.ok(wideHall.includes(hallRows[0].dest) && wideHall.includes(hallRows[1].dest));
+assert.match(hallView,/…[^<]*#3</,"fit the long R1 endpoint before CSS truncation");
+slots.length=0;
+cursor=0;
+const classicPortrait={...hall,size:3,layoutPreset:0,overflowMode:1};
+const portraitHall=renderToStaticMarkup(mod.BoardModules({sign:{...classicPortrait,panelLayout:"H:0,0,20,4;0,4,11,14;0,18,20,2;11,4,9,14"},edit:false,files:[]}));
+assert.match(portraitHall,/正在上下客<\/span><\/div><div[^>]*>#1→#1（环线）</);
+assert.match(portraitHall,/#3\s*→[^<]*#1</);
+for(const cols of [11,14]){
+  slots.length=0;
+  cursor=0;
+  const panelLayout=`H:0,0,20,4;0,4,${cols},14;0,18,20,2;${cols},4,${20-cols},14`;
+  const sign={...classicPortrait,panelLayout,infoBoard:{...hall.infoBoard,rows:hallRows.map(r=>({...r,passed:"红色前站",upcoming:"绿色后站"}))}};
+  const view=renderToStaticMarkup(mod.BoardModules({sign,edit:false,files:[]}));
+  for(const name of ["红色前站","绿色后站"])assert.equal(view.split(name).length-1,cols===14?6:0);
+}
+// Woburn 15: check actual neighbor spans, independently of the route text.
+for(const [passed,upcoming,expected] of [
+  ["火车站（中型）#1","火车站（中型）#3",["#1","#3"]],
+  ["","欧洲有轨电车站#2",["#2"]],
+  ["地铁站（高架旁路）","现代地铁站",["高架旁路","现代"]],
+  ["中央广场西门","",["中央广场西门"]]
+]){
+  slots.length=0;
+  cursor=0;
+  const sign={...classicPortrait,panelLayout:"H:0,0,20,4;0,4,14,14;0,18,20,2;14,4,6,14",
+    infoBoard:{...hall.infoBoard,rows:hallRows.map(r=>({...r,passed,upcoming}))}};
+  const html=renderToStaticMarkup(mod.BoardModules({sign,edit:false,files:[]}));
+  const stops=Array.from(html.matchAll(/<span[^>]*style="color:#[^"]+"[^>]*>([^<]*)<\/span>/g),m=>m[1]);
+  const colors=Array.from(html.matchAll(/<span[^>]*style="color:(#[^"]+)"[^>]*>/g),m=>m[1]);
+  const pair=[passed && (sign.lightBackground?"#9e1616":"#ff655e"),upcoming && (sign.lightBackground?"#005e31":"#43ec90")].filter(Boolean);
+  assert.deepEqual(colors,Array(6).fill(pair).flat());
+  assert.equal(stops.length,6*expected.length,"only render non-empty neighbors");
+  stops.forEach((value,i)=>{
+    assert.ok(value.includes(expected[i%expected.length]),value);
+    assert.ok(Array.from(value).reduce((n,c)=>n+(c.charCodeAt(0)<128?0.56:1),0)<=10/expected.length,value);
+    assert.equal(value.split("（").length,value.split("）").length);
+  });
+}
+const metroEnds=["现代地铁站","地铁站（高架旁路）"];
+const metroRows=[0,1].map(i=>({...hallRows[i],line:"M1",status:"正在上下客",dest:metroEnds[i]+" → "+metroEnds[1-i]}));
+for(const [size,cols] of [[2,14],[3,14],[3,11],[2,20]]){
+  slots.length=0;
+  cursor=0;
+  const panelLayout=cols===20?"H:0,0,20,4;0,4,20,16;-;-":`H:0,0,20,4;0,4,${cols},14;0,18,20,2;${cols},4,${20-cols},14`;
+  const sign={...(size===3?classicPortrait:hall),size,panelLayout,infoBoard:{...hall.infoBoard,rows:metroRows}};
+  const result=renderToStaticMarkup(mod.BoardModules({sign,edit:false,files:[]}));
+  const routes=result.split(/<[^>]+>/).filter(t=>t.includes("→"));
+  assert.strictEqual(routes.length,2);
+  for(const [i,route] of routes.entries()){
+    assert.match(route,i===0?/现代.*→.*高架/:/高架.*→.*现代/,route);
+    assert.doesNotMatch(route.replace(/（[^（）]*）/g,""),/[（）]/);
+    if(cols===20)assert.strictEqual(route,metroRows[i].dest);
+  }
+}
+console.log("Panel layout validation, compact capacity and PNG routing passed");
+
+// QA124: retain state, refs and effect dependencies while a live board changes order.
+{
+  const cells=[];
+  let i,dirty,pending;
+  const memo=(fn,deps)=>{
+    const pos=i++, old=cells[pos];
+    if(!old || !deps || deps.length!==old.deps.length || deps.some((v,j)=>!Object.is(v,old.deps[j])))
+      cells[pos]={deps,value:fn()};
+    return cells[pos].value;
+  };
+  const effect=(fn,deps)=>memo(()=>pending.push(fn),deps);
+  modules.react={...React,useMemo:memo,useRef:value=>memo(()=>({current:value}),[]),
+    useEffect:effect,useLayoutEffect:effect,useCallback:(fn,deps)=>memo(()=>fn,deps),
+    useState:init=>{
+      const pos=i++;
+      if(!(pos in cells))cells[pos]=typeof init==="function"?init():init;
+      return [cells[pos],next=>{
+        const val=typeof next==="function"?next(cells[pos]):next;
+        if(!Object.is(cells[pos],val)){dirty=true;cells[pos]=val;}
+      }];
+    }};
+  const Panel=load("mods/DynamicBoardPanel.tsx").DynamicBoardPanel;
+  function tick(){
+    for(let pass=0;pass<10;pass++){
+      i=0;pending=[];dirty=false;
+      const tree=Panel();
+      pending.forEach(fn=>fn());
+      if(!dirty)return tree;
+    }
+    assert.fail("route editor failed to settle");
+  }
+  const route=(line,index)=>({line,routeIndex:index,routeVersion:1,status:"运行中",dest:"方向"+line,color:"#abcdef"});
+  const m=route("M1",72424), b=route("B1",72425), r=route("R1",229519), t=route("T1",229520);
+  function live(list,board=222757){
+    state.selectedSignJson=JSON.stringify({...filtered,entityIndex:board,infoBoard:{...filtered.infoBoard,rows:list}});
+    return tick();
+  }
+  const editBox=tree=>inputs122(tree).find(p=>p.placeholder==="输入自定义起终点或方向");
+  function order(node){
+    if(!React.isValidElement(node))return [];
+    const c=node.props.children;
+    return typeof c==="string" && /^[MBRT]1$/.test(c)?[c]:React.Children.toArray(c).flatMap(order);
+  }
+  const click=(tree,label,n=0)=>findText(tree,label)[n].props.onClick();
+  click(live([m,b,r]),"线路");
+  click(tick(),"改向");
+  editBox(tick()).onChange({target:{value:"市中心"}});
+  const updated=live([r,b,{...m,status:"正在上下客",dest:"北行"}]);
+  assert.deepEqual(order(updated),["M1","B1","R1"],"arrival sorting moved the editor");
+  assert.equal(editBox(updated).value,"市中心");
+  assert.equal(findText(updated,"正在上下客").length,1);
+  assert.equal(findText(updated,"北行").length,1);
+  assert.deepEqual(getPreview(updated).sign.infoBoard.rows.map(x=>x.line),["R1","B1","M1"]);
+  const plus=live([t,r,m,b,{...m,dest:"南行"}]);
+  assert.deepEqual(order(plus),["M1","B1","R1","T1"]);
+  click(plus,"保存");
+  assert.deepEqual(calls.pop(),["dynamicBoard","setRouteOverride",72424,1,"市中心"]);
+  const again=live([m,b,r]);
+  getPreview(again).onRoute(m);
+  const first=order(tick());
+  editBox(tick()).onChange({target:{value:"不可串线"}});
+  assert.deepEqual(order(live([b,r,m])),first);
+  assert.ok(!editBox(live([b,r,{...m,routeVersion:2}])));
+  assert.ok(!editBox(live([b,r,m])),"removed route draft must not resurrect");
+  getPreview(tick()).onRoute(m);
+  editBox(tick()).onChange({target:{value:"旧牌草稿"}});
+  live([m,r,b],71999);
+  click(tick(),"线路");
+  assert.ok(!editBox(tick()));
+  console.log("Live route edit stability, preview order, replacement and board switch passed");
+}

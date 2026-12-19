@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CSII_MANAGEDPATH Condition="'$(CSII_MANAGEDPATH)' == ''">$([System.Environment]::GetEnvironmentVariable('CSII_MANAGEDPATH', 'User'))</CSII_MANAGEDPATH>
+    <CSII_MANAGEDPATH Condition="'$(CSII_MANAGEDPATH)' == ''">D:\SteamLibrary\steamapps\common\Cities Skylines II\Cities2_Data\Managed</CSII_MANAGEDPATH>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../Docs/QA195/pairs.txt" Link="pairs195.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Docs/QA221/small.csv" Link="small221.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Docs/QA224/small.csv" Link="small224.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Docs/QA224/warm.csv" Link="warm224.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Docs/QA229/rotation.csv" Link="rotation229.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Docs/QA233/rotation.csv" Link="rotation233.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Docs/QA236/rotation.csv" Link="rotation236.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Docs/QA239/rotation.csv" Link="rotation239.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Docs/QA242/timing.csv" Link="timing242.csv" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="StbTrueTypeSharp" Version="1.26.12" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compile the exact production C# files under test directly so tests verify real mod code -->
+    <Compile Include="..\DynamicBoard\Components\SignEnums.cs" Link="Prod\SignEnums.cs" />
+    <Compile Include="..\DynamicBoard\Components\SignStyleData.cs" Link="Prod\SignStyleData.cs" />
+    <Compile Include="..\DynamicBoard\Core\SignLogicHelpers.cs" Link="Prod\SignLogicHelpers.cs" />
+    <Compile Include="..\DynamicBoard\Rendering\ModDataPaths.cs" Link="Prod\ModDataPaths.cs" />
+    <Compile Include="..\DynamicBoard\Rendering\SignPresetManager.cs" Link="Prod\SignPresetManager.cs" />
+    <Compile Include="..\DynamicBoard\Rendering\FontAssetManager.cs" Link="Prod\FontAssetManager.cs" />
+    <Compile Include="..\DynamicBoard\Rendering\MinimalistMeshBuilder.cs" Link="Prod\MinimalistMeshBuilder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Colossal.Core">
+      <HintPath>$(CSII_MANAGEDPATH)\Colossal.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="Colossal.Logging">
+      <HintPath>$(CSII_MANAGEDPATH)\Colossal.Logging.dll</HintPath>
+    </Reference>
+    <Reference Include="Colossal.Mathematics">
+      <HintPath>$(CSII_MANAGEDPATH)\Colossal.Mathematics.dll</HintPath>
+    </Reference>
+    <Reference Include="Colossal.PSI.Common">
+      <HintPath>$(CSII_MANAGEDPATH)\Colossal.PSI.Common.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.Collections">
+      <HintPath>$(CSII_MANAGEDPATH)\Unity.Collections.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.Entities">
+      <HintPath>$(CSII_MANAGEDPATH)\Unity.Entities.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.Mathematics">
+      <HintPath>$(CSII_MANAGEDPATH)\Unity.Mathematics.dll</HintPath>
+    </Reference>
+    <Compile Include="..\DynamicBoard\Rendering\DynamicTextureBaker.cs" Link="Prod\DynamicTextureBaker.cs" />
+    <Compile Include="..\DynamicBoard\Rendering\PngBackgroundManager.cs" Link="Prod\PngBackgroundManager.cs" />
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(CSII_MANAGEDPATH)\UnityEngine.ImageConversionModule.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Drawing" />
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(CSII_MANAGEDPATH)\UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

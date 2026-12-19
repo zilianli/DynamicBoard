@@ -1,0 +1,132 @@
+using Colossal.Serialization.Entities;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace DynamicBoard.Components
+{
+    public struct DynamicSignData : IComponentData, IQueryTypeParameter, ISerializable
+    {
+        private const int kCurrentVersion = 2;
+
+        public SignMode Mode;
+        public BoardSize Size;
+        public MountType Mount;
+
+        public float NormalOffset;
+        public float ElevationOffset;
+        public float ManualYaw;
+
+        public float3 SurfaceNormal;
+        public Entity AttachedBuilding;
+
+        // v2: road edge anchor for road-topology wayfinding direction
+        public Entity RoadEdge;
+        public float RoadCurvePosition;
+
+        public uint ContentRevision;
+
+        public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
+        {
+            writer.Write(kCurrentVersion);
+            writer.Write((byte)Mode);
+            writer.Write((byte)Size);
+            writer.Write((byte)Mount);
+            writer.Write(NormalOffset);
+            writer.Write(ElevationOffset);
+            writer.Write(ManualYaw);
+            writer.Write(SurfaceNormal);
+            writer.Write(AttachedBuilding);
+            writer.Write(RoadEdge);
+            writer.Write(RoadCurvePosition);
+        }
+
+        public void Deserialize<TReader>(TReader reader) where TReader : IReader
+        {
+            reader.Read(out int version);
+            if (version >= 1)
+            {
+                reader.Read(out byte mode);
+                reader.Read(out byte size);
+                reader.Read(out byte mount);
+                Mode = (SignMode)mode;
+                Size = (BoardSize)size;
+                Mount = (MountType)mount;
+
+                reader.Read(out NormalOffset);
+                reader.Read(out ElevationOffset);
+                reader.Read(out ManualYaw);
+                reader.Read(out SurfaceNormal);
+                reader.Read(out AttachedBuilding);
+
+                if (version >= 2)
+                {
+                    reader.Read(out RoadEdge);
+                    reader.Read(out RoadCurvePosition);
+                }
+                else
+                {
+                    RoadEdge = Entity.Null;
+                    RoadCurvePosition = 0.5f;
+                }
+
+                if (Mode == SignMode.TransitInfoBoard && Size == BoardSize.Totem)
+                {
+                    Mount = MountType.Freestanding;
+                }
+
+                ContentRevision = 1;
+            }
+        }
+
+        public static DynamicSignData CreateStreetDefault()
+        {
+            return new DynamicSignData
+            {
+                Mode = SignMode.StreetFingerpost,
+                Size = BoardSize.Medium,
+                Mount = MountType.RoadEdge,
+                NormalOffset = 0f,
+                ElevationOffset = 0f,
+                ManualYaw = 0f,
+                SurfaceNormal = new float3(0f, 0f, 1f),
+                AttachedBuilding = Entity.Null,
+                RoadEdge = Entity.Null,
+                RoadCurvePosition = 0.5f,
+                ContentRevision = 1
+            };
+        }
+
+        public static DynamicSignData CreateInfoBoardDefault(BoardSize size = BoardSize.Medium, MountType mount = MountType.WallMounted)
+        {
+            return new DynamicSignData
+            {
+                Mode = SignMode.TransitInfoBoard,
+                Size = size,
+                Mount = mount,
+                NormalOffset = mount == MountType.WallMounted ? 0.03f : 0f,
+                ElevationOffset = 0f,
+                ManualYaw = 0f,
+                SurfaceNormal = new float3(0f, 0f, 1f),
+                AttachedBuilding = Entity.Null,
+                RoadEdge = Entity.Null,
+                RoadCurvePosition = 0.5f,
+                ContentRevision = 1
+            };
+        }
+    }
+
+    /// <summary>
+    /// Marks a sign for texture re-baking when within render distance.
+    /// </summary>
+    public struct SignDirtyTag : IComponentData
+    {
+    }
+
+    /// <summary>
+    /// DB-04: Decoupled logic refresh tag consumed immediately by StreetSignLogicSystem / TransitInfoLogicSystem
+    /// so out-of-range signs never recompute every frame waiting for a render bake.
+    /// </summary>
+    public struct SignLogicDirtyTag : IComponentData
+    {
+    }
+}
