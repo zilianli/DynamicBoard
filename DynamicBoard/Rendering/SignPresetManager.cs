@@ -356,6 +356,11 @@ namespace DynamicBoard.Rendering
             sb.AppendLine($"TextScale={s.TextScale}");
             sb.AppendLine($"TextAlign={s.TextAlign}");
             sb.AppendLine($"TextFlags={s.TextFlags}");
+            if (s.ClockOptions != 0) sb.AppendLine($"ClockOptions={s.ClockOptions}");
+            if (s.ClockColor.a != 0) sb.AppendLine($"ClockColor={ToHex(s.ClockColor)}");
+            if (s.AlternateRows != 0) sb.AppendLine("AlternateRows=1");
+            if (s.OddRowColor.a != 0) sb.AppendLine($"OddRowColor={ToHex(s.OddRowColor)}");
+            if (s.EvenRowColor.a != 0) sb.AppendLine($"EvenRowColor={ToHex(s.EvenRowColor)}");
             sb.AppendLine($"BackgroundMode={(int)s.BackgroundMode}");
             sb.AppendLine($"PngFitMode={(int)s.PngFitMode}");
             sb.AppendLine($"BackgroundPngName={s.BackgroundPngName}");
@@ -415,6 +420,11 @@ namespace DynamicBoard.Rendering
                     case "TextScale": if (int.TryParse(v, out int scale)) s.SetTypography(scale, s.TextAlign, s.TextFlags); break;
                     case "TextAlign": if (int.TryParse(v, out int align)) s.SetTypography(s.TextScale, align, s.TextFlags); break;
                     case "TextFlags": if (int.TryParse(v, out int flags)) s.SetTypography(s.TextScale, s.TextAlign, flags); break;
+                    case "ClockOptions": if (int.TryParse(v, out int clock)) s.SetClock(clock); break;
+                    case "ClockColor": if (TryParseHex(v, out Color32 clockColor)) s.ClockColor=clockColor; break;
+                    case "AlternateRows": s.AlternateRows = v == "1" ? (byte)1 : (byte)0; break;
+                    case "OddRowColor": if (TryParseHex(v, out Color32 odd)) s.OddRowColor = odd; break;
+                    case "EvenRowColor": if (TryParseHex(v, out Color32 even)) s.EvenRowColor = even; break;
                     case "BackgroundMode": if (int.TryParse(v, out int bm)) s.BackgroundMode = (BackgroundMode)bm; break;
                     case "PngFitMode": if (int.TryParse(v, out int pf)) s.PngFitMode = (PngFitMode)pf; break;
                     case "BackgroundPngName": s.BackgroundPngName = new FixedString128Bytes(SignLogicHelpers.TruncateUtf8Bytes(v, 125)); break;

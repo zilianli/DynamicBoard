@@ -1313,7 +1313,7 @@ namespace DynamicBoard.Systems
 
             TransitVehicleStatus status = EvaluateRouteVehicleStatus(stopEntity, waypointEntity, routeEntity, transportType, now);
             var size = EntityManager.GetComponentData<DynamicSignData>(boardEntity).Size;
-            bool wide = size == BoardSize.Medium || size == BoardSize.Large;
+            bool wide = size == BoardSize.Medium || SignLogicHelpers.BoardLayoutSize(size) == BoardSize.Large;
             bool portrait = size == BoardSize.Totem &&
                 EntityManager.HasComponent<SignStyleData>(boardEntity) &&
                 EntityManager.GetComponentData<SignStyleData>(boardEntity).LayoutPreset == InfoBoardLayoutPreset.DynamicQueue;

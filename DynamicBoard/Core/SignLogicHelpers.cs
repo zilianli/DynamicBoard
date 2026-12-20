@@ -370,6 +370,8 @@ namespace DynamicBoard.Core
         public uint AccentColorRgba;
         public uint ScrollBgColorRgba;
         public uint ScrollTextColorRgba;
+        public uint OddRowRgba, EvenRowRgba, ClockRgba;
+        public int ClockOptions;
         public byte FixedRowCount;
         public byte EnableScrollZone;
         public Unity.Collections.FixedString64Bytes HeaderSubtitle;
@@ -393,7 +395,7 @@ namespace DynamicBoard.Core
         {
             return new InfoBoardScreenShareKey
             {
-                Size = size,
+                Size = SignLogicHelpers.BoardLayoutSize(size),
                 RoundedCorners = roundedCorners,
                 Page = page,
                 PageCount = pageCount,
@@ -415,6 +417,10 @@ namespace DynamicBoard.Core
                 AccentColorRgba = StreetSignGlobalVisualKey.PackRgba(style.AccentColor),
                 ScrollBgColorRgba = StreetSignGlobalVisualKey.PackRgba(style.ScrollBgColor),
                 ScrollTextColorRgba = StreetSignGlobalVisualKey.PackRgba(style.ScrollTextColor),
+                ClockOptions = style.ClockOptions,
+                ClockRgba = style.ClockMode == 0 ? 0 : StreetSignGlobalVisualKey.PackRgba(style.ClockColor),
+                OddRowRgba = style.AlternateRows == 1 ? StreetSignGlobalVisualKey.PackRgba(style.RowBackground(0)) : 0,
+                EvenRowRgba = style.AlternateRows == 1 ? StreetSignGlobalVisualKey.PackRgba(style.RowBackground(1)) : 0,
                 FixedRowCount = style.FixedRowCount,
                 EnableScrollZone = style.EnableScrollZone,
                 HeaderSubtitle = style.HeaderSubtitle,
@@ -451,6 +457,8 @@ namespace DynamicBoard.Core
                    AccentColorRgba == other.AccentColorRgba &&
                    ScrollBgColorRgba == other.ScrollBgColorRgba &&
                    ScrollTextColorRgba == other.ScrollTextColorRgba &&
+                   ClockOptions == other.ClockOptions && ClockRgba == other.ClockRgba &&
+                   OddRowRgba == other.OddRowRgba && EvenRowRgba == other.EvenRowRgba &&
                    FixedRowCount == other.FixedRowCount &&
                    EnableScrollZone == other.EnableScrollZone &&
                    ScrollPattern == other.ScrollPattern &&
@@ -501,6 +509,10 @@ namespace DynamicBoard.Core
                 h = h * 31 + (int)AccentColorRgba;
                 h = h * 31 + (int)ScrollBgColorRgba;
                 h = h * 31 + (int)ScrollTextColorRgba;
+                h = h * 31 + ClockOptions;
+                h = h * 31 + (int)ClockRgba;
+                h = h * 31 + (int)OddRowRgba;
+                h = h * 31 + (int)EvenRowRgba;
                 h = h * 31 + FixedRowCount;
                 h = h * 31 + EnableScrollZone;
                 h = h * 31 + StreetSignGlobalVisualKey.HashFixedString64(in HeaderSubtitle);
@@ -1370,9 +1382,39 @@ namespace DynamicBoard.Core
             return (compact, Math.Min(cap * 3 / 2, (available - compact * (count - active)) / active));
         }
 
+        // Project a downward cursor ray onto a finite, level station track section.
+        // Never extend the platform past the endpoints or up to the terrain surface.
+        public static bool TryStationSection(float3 origin, float3 direction, float3 a, float3 b,
+            float halfWidth, out float distance, out float fraction, out float3 point)
+        {
+            distance = fraction = 0f;
+            point = default;
+            float2 axis = b.xz - a.xz;
+            float len2 = math.lengthsq(axis);
+            if (len2 < .01f || direction.y >= -.001f || halfWidth <= 0f) return false;
+            float slope = (b.y - a.y) / len2;
+            float denominator = direction.y - slope * math.dot(direction.xz, axis);
+            if (denominator >= -.001f) return false;
+            distance = (a.y - origin.y + slope * math.dot(origin.xz - a.xz, axis)) / denominator;
+            if (distance <= 0f) return false;
+            point = origin + direction * distance;
+            fraction = math.dot(point.xz - a.xz, axis) / len2;
+            return fraction >= 0f && fraction <= 1f &&
+                math.distancesq(point.xz, a.xz + fraction * axis) <= halfWidth * halfWidth;
+        }
+
+        // XL and XXL are physical enlargements only. They share L's pixel layout and bake budget.
+        public const float LargeBoardWidth = 3.60f;
+        public static BoardSize BoardLayoutSize(BoardSize size) =>
+            size == BoardSize.XL || size == BoardSize.XXL ? BoardSize.Large : size;
+
+        public static float BoardScale(BoardSize size) =>
+            size == BoardSize.XL ? 10f / LargeBoardWidth :
+            size == BoardSize.XXL ? 25f / LargeBoardWidth : 1f;
+
         public static int GetBoardMaxRowSlots(BoardSize size)
         {
-            switch (size)
+            switch (BoardLayoutSize(size))
             {
                 case BoardSize.Small:  return 3;
                 case BoardSize.Medium: return 5;
@@ -1587,7 +1629,7 @@ namespace DynamicBoard.Core
                 return 0f;
 
             float h;
-            switch (size)
+            switch (BoardLayoutSize(size))
             {
                 case BoardSize.Small:  h = 0.70f; break;
                 case BoardSize.Medium: h = 1.12f; break;
@@ -1595,7 +1637,7 @@ namespace DynamicBoard.Core
                 case BoardSize.Totem:  h = 2.00f; break;
                 default:               h = 1.12f; break;
             }
-            return size == BoardSize.Totem ? (h * 0.5f + 0.14f) : (h * 0.5f + 1.25f);
+            return size == BoardSize.Totem ? (h * 0.5f + 0.14f) : (h * 0.5f + 1.25f) * BoardScale(size);
         }
 
         /// <summary>
@@ -2247,7 +2289,7 @@ namespace DynamicBoard.Core
         public static InfoBoardRowTypography ComputeInfoBoardRowTypography(BoardSize size, int rowHeight)
         {
             int baseBadge, baseDest, baseStatus;
-            switch (size)
+            switch (BoardLayoutSize(size))
             {
                 case BoardSize.Small:
                     baseBadge = 25;
@@ -2342,6 +2384,28 @@ namespace DynamicBoard.Core
                 return false;
             lastHandledFrame = currentFrame;
             return true;
+        }
+
+        public const float MinElevationOffset = -50f;
+        public const float MaxElevationOffset = 25f;
+
+        public static float AdjustElevationOffset(float current, float delta)
+        {
+            if (float.IsNaN(delta) || float.IsInfinity(delta) || delta == 0f)
+                return current;
+            // Older saves allowed unbounded nudges. Let them move back gradually without a jump.
+            float lower = Math.Min(current, MinElevationOffset);
+            float upper = Math.Max(current, MaxElevationOffset);
+            float next = (float)Math.Round((double)current + delta, 4);
+            return Math.Max(lower, Math.Min(upper, next));
+        }
+
+        public static void NudgeElevation(ref float offset, ref float worldY, float delta)
+        {
+            float next = AdjustElevationOffset(offset, delta);
+            if (next == offset) return;
+            worldY = (worldY - offset) + next;
+            offset = next;
         }
 
         /// <summary>
@@ -2793,7 +2857,7 @@ namespace DynamicBoard.Core
             if (partialAdOnly)
                 return 1;
 
-            return (boardSize == BoardSize.Large || boardSize == BoardSize.Totem)
+            return (BoardLayoutSize(boardSize) == BoardSize.Large || boardSize == BoardSize.Totem)
                 ? kHighResBoardBakeUnits
                 : 1;
         }

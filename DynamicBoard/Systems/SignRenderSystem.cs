@@ -29,6 +29,7 @@ namespace DynamicBoard.Systems
         public float3 Position;
         public quaternion Rotation;
         public float3 SurfaceNormal;
+        public float SupportExtension;
         public bool IsValid;
     }
 
@@ -43,6 +44,7 @@ namespace DynamicBoard.Systems
         {
             public SignMode Mode;
             public uint BakedRevision;
+            public DynamicTextureBaker.ClockTile Clock;
             public int InfoBoardMaterialVersion;
             public SignLogicHelpers.DepartureDonorWindow DepartureWindow;
             public FarShareFallbackRecord LastFarShare;
@@ -81,6 +83,7 @@ namespace DynamicBoard.Systems
                 return true;
             }
 
+            public void EnsureSubmit() { if (SubmitBand == null) SubmitBand = Submit; }
             public void BeginMotion()
             {
                 if (SubmitBand == null) SubmitBand=Submit;
@@ -184,6 +187,7 @@ namespace DynamicBoard.Systems
             public Entity TargetEntity;
             public EntityRenderCache TargetCache;
             public uint TargetRevision;
+            public DynamicTextureBaker.ClockTile Clock;
             public int TargetAssetGeneration;
 
             public Texture2D Texture;
@@ -292,12 +296,14 @@ namespace DynamicBoard.Systems
             public float DistanceSq;
             public bool HasDirty;
             public Material OverrideScreenMaterial;
+            public bool UndergroundOverlay;
         }
 
         // All 8 HDRP Light Layers ON (bits 0..7 = 0xFF) so sunlight & station interior lights illuminate signs,
         // while all 8 HDRP Decal Layers (bits 8..15) stay 0 -> immune to CS2 surface/lot decals!
         private const uint kLightLayerOnlyNoDecals = 0x000000FFu;
 
+        private Game.Simulation.TimeSystem m_TimeSystem;
         private EntityQuery m_SignQuery;
         private StreetSignLogicSystem m_StreetSignSystem;
         private TransitInfoLogicSystem m_TransitInfoSystem;
@@ -390,6 +396,8 @@ namespace DynamicBoard.Systems
         private float m_LastUpdateTime;
 
         private PlacementPreviewState m_Preview;
+        internal bool UndergroundEditing { get; set; }
+        private Game.Simulation.TerrainSystem m_UndergroundTerrain;
         private Entity m_HighlightedEntity;
 
         private float m_NextCleanupTime;
@@ -484,9 +492,11 @@ namespace DynamicBoard.Systems
         protected override void OnCreate()
         {
             base.OnCreate();
+            m_UndergroundTerrain = World.GetOrCreateSystemManaged<Game.Simulation.TerrainSystem>();
 
             m_StreetSignSystem = World.GetOrCreateSystemManaged<StreetSignLogicSystem>();
             m_TransitInfoSystem = World.GetOrCreateSystemManaged<TransitInfoLogicSystem>();
+            m_TimeSystem = World.GetOrCreateSystemManaged<Game.Simulation.TimeSystem>();
             m_CameraUpdateSystem = World.GetOrCreateSystemManaged<CameraUpdateSystem>();
 
             m_SignQuery = GetEntityQuery(
@@ -583,6 +593,12 @@ namespace DynamicBoard.Systems
             if (cam == null)
                 return;
 
+            if (!m_SignQuery.IsEmptyIgnoreFilter)
+            {
+                // GetCurrentDateTime packs simulation days into January on a 12-day year.
+                var t = m_TimeSystem.GetCurrentDateTime();
+                m_TextureBaker.GameTime = DynamicTextureBaker.BoardDate(t, m_TimeSystem.normalizedDate);
+            }
             float3 camPos = cam.transform.position;
             float maxRenderDist = Mod.InstanceSetting != null ? Mod.InstanceSetting.RenderDistance : 240f;
             float maxRenderDistSq = maxRenderDist * maxRenderDist;
@@ -590,6 +606,7 @@ namespace DynamicBoard.Systems
             float contentDistanceSq = contentDistance * contentDistance;
             float now = UnityEngine.Time.unscaledTime;
             m_LastUpdateTime = now;
+            var terrain = UndergroundEditing ? m_UndergroundTerrain.GetHeightData(waitForPending: false) : default;
 
             m_VisibleDrawItems.Clear();
             m_FarShareDonors.Clear();
@@ -777,6 +794,8 @@ namespace DynamicBoard.Systems
                         Entity entity = entities[i];
                         var signData = EntityManager.GetComponentData<DynamicSignData>(entity);
                         var style = EntityManager.GetComponentData<SignStyleData>(entity);
+                        bool undergroundOverlay = UndergroundEditing && signData.Mode == SignMode.TransitInfoBoard &&
+                            transform.m_Position.y < Game.Simulation.TerrainUtils.SampleHeight(ref terrain, transform.m_Position) - .3f;
 
                         // A model-only item never owns a render cache. Existing textures age out normally.
                         if (detail == SignLogicHelpers.SignDetail.Model)
@@ -784,7 +803,7 @@ namespace DynamicBoard.Systems
                             m_VisibleDrawItems.Add(new VisibleSignDrawItem
                             {
                                 Entity = entity, SignData = signData, Transform = transform, Style = style,
-                                Highlighted = entity == m_HighlightedEntity, Cache = null
+                                Highlighted = entity == m_HighlightedEntity, Cache = null, UndergroundOverlay = undergroundOverlay
                             });
                             continue;
                         }
@@ -801,8 +820,10 @@ namespace DynamicBoard.Systems
 
                         bool hasDirty = EntityManager.HasComponent<SignDirtyTag>(entity);
                         bool assetOutdated = cache.BakedAssetGeneration != m_AssetGeneration;
+                        bool clockDue = signData.Mode == SignMode.TransitInfoBoard && style.ClockMode != 0 &&
+                            cache.Clock.Mode != 0 && cache.Clock.Stamp != cache.Clock.Key(m_TextureBaker.GameTime);
                         bool scrollChanged = signData.Mode == SignMode.TransitInfoBoard &&
-                            ((cache.PageCount > 1 && now >= cache.NextPage) ||
+                            (clockDue || (cache.PageCount > 1 && now >= cache.NextPage) ||
                              (cache.AdCount > 1 && now >= cache.NextAd));
 
                         int expectedArms = 1;
@@ -933,7 +954,7 @@ namespace DynamicBoard.Systems
                             }
                             else if (!holdDeparture)
                             {
-                                bool queuedNearCopy = !scrollChanged &&
+                                bool queuedNearCopy = style.ClockMode == 0 && !scrollChanged &&
                                     TryQueueNearStaticCopy(
                                         entity, signData, style, cache, resolvedInfoState, distSq,
                                         hasDirty, assetOutdated, highlighted,
@@ -943,7 +964,10 @@ namespace DynamicBoard.Systems
                                 {
                                     // Keep partial ad-only ticks at 1 unit while ensuring full bakes (and ad fallbacks)
                                     // never exceed the resolution-aware frame budget.
-                                    bool adOnly = signData.Mode == SignMode.TransitInfoBoard &&
+                                    bool clockOnly = clockDue && infoBoardReady && !hasDirty && !assetOutdated &&
+                                        cache.BakedRevision == signData.ContentRevision &&
+                                        (cache.PageCount <= 1 || now < cache.NextPage) && (cache.AdCount <= 1 || now < cache.NextAd);
+                                    bool adOnly = !clockDue && !style.ClockFloating && signData.Mode == SignMode.TransitInfoBoard &&
                                         scrollChanged && cache.AdCount > 1 && now >= cache.NextAd &&
                                         (cache.PageCount <= 1 || now < cache.NextPage) && !hasDirty && !assetOutdated &&
                                         cache.BakedRevision == signData.ContentRevision &&
@@ -951,7 +975,7 @@ namespace DynamicBoard.Systems
 
                                     int fullBakeUnits = SignLogicHelpers.EstimateBakeTextureUnits(
                                         signData.Mode, expectedArms, signData.Size, partialAdOnly: false);
-                                    int bakeUnits = adOnly
+                                    int bakeUnits = clockOnly || adOnly
                                         ? SignLogicHelpers.EstimateBakeTextureUnits(
                                             signData.Mode, expectedArms, signData.Size, partialAdOnly: true)
                                         : fullBakeUnits;
@@ -962,7 +986,16 @@ namespace DynamicBoard.Systems
                                         bool staged = false;
                                         bool clearing = false;
                                         int spentUnits = bakeUnits;
-                                        if (adOnly && cache.AdvanceAd(m_TextureBaker, style, now))
+                                        if (clockOnly)
+                                        {
+                                            cache.EnsureSubmit();
+                                            m_TextureBaker.PaintClock(ref cache.Clock,style,null,0,cache.SubmitBand);
+                                            cache.InfoBoardTexture.Apply(true,false);
+                                            cache.InfoBoardMaterialVersion++;
+                                            cache.ResetFarShareToOwnScreen();
+                                            baked = true;
+                                        }
+                                        else if (adOnly && cache.AdvanceAd(m_TextureBaker, style, now))
                                         {
                                             baked = true;
                                         }
@@ -1042,6 +1075,7 @@ namespace DynamicBoard.Systems
                             Highlighted = highlighted,
                             DistanceSq = distSq,
                             HasDirty = remainingDirty,
+                            UndergroundOverlay = undergroundOverlay,
                             OverrideScreenMaterial = null
                         });
                     }
@@ -1824,6 +1858,7 @@ namespace DynamicBoard.Systems
             slot.InUse = true;
             slot.TargetEntity = entity;
             slot.TargetCache = cache;
+            slot.Clock = m_TextureBaker.LastClock;
             slot.TargetRevision = signData.ContentRevision;
             slot.TargetAssetGeneration = m_AssetGeneration;
             slot.Bands = stagedBands;
@@ -1896,6 +1931,7 @@ namespace DynamicBoard.Systems
             cache.HasMarquee = slot.HasMarquee;
             cache.NextMotion = slot.NextMotion;
 
+            cache.Clock = slot.Clock;
             cache.BakedRevision = slot.TargetRevision;
             cache.BakedAssetGeneration = slot.TargetAssetGeneration;
             cache.InfoBoardMaterialVersion++;
@@ -3057,9 +3093,9 @@ namespace DynamicBoard.Systems
                         continue;
                     }
                     if (item.SignData.Mode == SignMode.StreetFingerpost)
-                        DrawStreetFingerpost(cam, item.Entity, item.Transform, item.Style, item.Cache);
+                        DrawStreetFingerpost(cam, item.Entity, item.Transform, item.Style, item.Cache, item.SignData.SupportExtension);
                     else
-                        DrawTransitInfoBoard(cam, item.SignData, item.Transform, item.Style, item.Cache, item.OverrideScreenMaterial);
+                        DrawTransitInfoBoard(cam, item.SignData, item.Transform, item.Style, item.Cache, item.OverrideScreenMaterial, item.UndergroundOverlay);
                 }
 
                 if (m_Preview.Active)
@@ -3280,6 +3316,7 @@ namespace DynamicBoard.Systems
                         "动态信息板", null, hasBoundStop: false, signData.Size, style, cache.Page, cache.InfoBoardTexture, roundedCorners, now - cache.PageStart, cache.Bands, adTick:cache.AdIndex);
                 }
 
+                cache.Clock = m_TextureBaker.LastClock;
                 cache.QueueFocus = m_TextureBaker.QueueFocus;
                 cache.PriorityUntil = m_TextureBaker.PriorityUntil;
                 DynamicTextureBaker.QueueRotation.Commit(ref cache.Rotation,m_TextureBaker.RotationKeys,m_TextureBaker.LastRowPlan.PageIndex,now,m_TextureBaker.RotationStop,m_TextureBaker.CurrentBoardingGroup);
@@ -3322,16 +3359,18 @@ namespace DynamicBoard.Systems
             var matrix = Matrix4x4.TRS(item.Transform.m_Position, item.Transform.m_Rotation, Vector3.one);
             if (item.SignData.Mode != SignMode.StreetFingerpost)
             {
+                if (item.UndergroundOverlay) matrix = UndergroundProjection(cam, matrix);
                 var board = GetOrCreateBoardMeshes(item.SignData.Size, item.SignData.Mount,
                     item.Style.PanelShape, item.Style.ShowFrame != 0, item.Style.StandStyle);
                 DrawInfoBoardFrame(in frame, board, item.SignData.Size, item.SignData.Mount,
-                    item.Style.ShowFrame != 0, item.Transform.m_Rotation, item.SignData.SurfaceNormal, matrix, allowMergedCache: true);
+                    item.Style.ShowFrame != 0, item.Transform.m_Rotation, item.SignData.SurfaceNormal, matrix,
+                    item.Style.StandStyle, item.SignData.SupportExtension, allowMergedCache: true);
                 Graphics.RenderMesh(in face, board.ScreenMesh, 0, matrix);
                 return;
             }
 
             var mesh = GetOrCreateFingerpostMeshes(item.Style.StreetArmShape);
-            Graphics.RenderMesh(in frame, mesh.PoleMesh, 0, matrix);
+            DrawPole(in frame, mesh, matrix, item.SignData.SupportExtension);
             m_StreetSignSystem.TryGetResolvedArms(item.Entity, out var arms);
             int slot = 0;
             for (int i = 0; arms != null && i < arms.Count && slot < StreetSignTarget.kMaxTargets; i++)
@@ -3358,12 +3397,38 @@ namespace DynamicBoard.Systems
             return Matrix4x4.TRS(position, Quaternion.Euler(0f, yaw * Mathf.Rad2Deg, 0f), Vector3.one);
         }
 
+        private static void DrawPole(in RenderParams frame, FingerpostMeshSet mesh, Matrix4x4 matrix, float extension)
+        {
+            if (Mathf.Abs(extension) < .0001f)
+            {
+                Graphics.RenderMesh(in frame, mesh.PoleMesh, 0, matrix);
+                return;
+            }
+
+            if (mesh.Adjustable == null)
+                mesh.Adjustable = MinimalistMeshBuilder.CreateAdjustablePole();
+            DrawStand(in frame, mesh.Adjustable, matrix, Mathf.Clamp(extension, -.10f, 50f));
+        }
+
+        private static void DrawStand(in RenderParams frame, AdjustableStand stand, Matrix4x4 matrix, float extension)
+        {
+            // Scale around the fixed upper joint. Move the unscaled foot with the lower joint.
+            float growth = extension / stand.PostHeight;
+            var stretch = Matrix4x4.TRS(Vector3.down * (stand.PostTop * growth),
+                Quaternion.identity, new Vector3(1f, 1f + growth, 1f));
+            Graphics.RenderMesh(in frame, stand.Body, 0, matrix);
+            Graphics.RenderMesh(in frame, stand.Posts, 0, matrix * stretch);
+            if (stand.Foot != null)
+                Graphics.RenderMesh(in frame, stand.Foot, 0, matrix * Matrix4x4.Translate(Vector3.down * extension));
+        }
+
         private void DrawStreetFingerpost(
             Camera cam,
             Entity entity,
             Game.Objects.Transform transform,
             SignStyleData style,
-            EntityRenderCache cache)
+            EntityRenderCache cache,
+            float extension)
         {
             if (cache.FrameMaterial == null)
                 return;
@@ -3371,7 +3436,7 @@ namespace DynamicBoard.Systems
             FingerpostMeshSet meshSet = GetOrCreateFingerpostMeshes(style.StreetArmShape);
             var frameParams = CreateRenderParams(cam, cache.FrameMaterial, ShadowCastingMode.On, receiveShadows: true);
             Matrix4x4 poleMatrix = Matrix4x4.TRS(transform.m_Position, transform.m_Rotation, Vector3.one);
-            Graphics.RenderMesh(in frameParams, meshSet.PoleMesh, 0, poleMatrix);
+            DrawPole(in frameParams, meshSet, poleMatrix, extension);
 
             if (cache.BakedArmCount > 0)
             {
@@ -3444,13 +3509,27 @@ namespace DynamicBoard.Systems
             }
         }
 
+        // Match the real board's projection while clearing terrain depth in underground edit mode.
+        // Only the draw matrix changes. Picking, LOD and serialized transforms stay in world space.
+        private static Matrix4x4 UndergroundProjection(Camera cam, Matrix4x4 model)
+        {
+            var eye = cam.transform.position;
+            var forward = cam.transform.forward;
+            float depth = Vector3.Dot(model.MultiplyPoint3x4(Vector3.zero) - eye, forward);
+            if (depth <= cam.nearClipPlane) return model;
+            float scale = Mathf.Clamp(3f * cam.nearClipPlane / depth, .075f, 1f);
+            if (cam.orthographic)
+                return Matrix4x4.Translate(-forward * depth * (1f - scale)) * model;
+            return Matrix4x4.TRS(eye * (1f - scale), Quaternion.identity, Vector3.one * scale) * model;
+        }
+
         private void DrawTransitInfoBoard(
             Camera cam,
             DynamicSignData signData,
             Game.Objects.Transform transform,
             SignStyleData style,
             EntityRenderCache cache,
-            Material overrideScreenMaterial = null)
+            Material overrideScreenMaterial, bool overlay)
         {
             if (cache.FrameMaterial == null)
                 return;
@@ -3458,10 +3537,12 @@ namespace DynamicBoard.Systems
             BoardMeshSet meshSet = GetOrCreateBoardMeshes(
                 signData.Size, signData.Mount, style.PanelShape, style.ShowFrame != 0, style.StandStyle);
             Matrix4x4 matrix = Matrix4x4.TRS(transform.m_Position, transform.m_Rotation, Vector3.one);
+            if (overlay) matrix = UndergroundProjection(cam, matrix);
 
-            var frameParams = CreateRenderParams(cam, cache.FrameMaterial, ShadowCastingMode.On, receiveShadows: true);
+            var frameParams = CreateRenderParams(cam, cache.FrameMaterial, overlay ? ShadowCastingMode.Off : ShadowCastingMode.On, receiveShadows: !overlay);
             DrawInfoBoardFrame(in frameParams, meshSet, signData.Size, signData.Mount,
-                style.ShowFrame != 0, transform.m_Rotation, signData.SurfaceNormal, matrix, allowMergedCache: true);
+                style.ShowFrame != 0, transform.m_Rotation, signData.SurfaceNormal, matrix,
+                style.StandStyle, signData.SupportExtension, allowMergedCache: true);
 
             Material screenMat = overrideScreenMaterial != null ? overrideScreenMaterial : cache.InfoBoardMaterial;
             if (screenMat == null)
@@ -3493,7 +3574,7 @@ namespace DynamicBoard.Systems
             if (preview.Mode == SignMode.StreetFingerpost)
             {
                 FingerpostMeshSet meshSet = GetOrCreateFingerpostMeshes(preview.StreetArmShape);
-                Graphics.RenderMesh(in rp, meshSet.PoleMesh, 0, mat);
+                DrawPole(in rp, meshSet, mat, preview.SupportExtension);
 
                 Matrix4x4 armMat = Matrix4x4.TRS(
                     (Vector3)preview.Position + Vector3.up * MinimalistMeshBuilder.GetArmY(0),
@@ -3505,8 +3586,10 @@ namespace DynamicBoard.Systems
             {
                 BoardMeshSet meshSet = GetOrCreateBoardMeshes(
                     preview.Size, preview.Mount, preview.PanelShape, preview.ShowFrame, preview.StandStyle);
+                if (UndergroundEditing) mat = UndergroundProjection(cam, mat);
                 DrawInfoBoardFrame(in rp, meshSet, preview.Size, preview.Mount,
-                    preview.ShowFrame, preview.Rotation, preview.SurfaceNormal, mat, allowMergedCache: false);
+                    preview.ShowFrame, preview.Rotation, preview.SurfaceNormal, mat,
+                    preview.StandStyle, preview.SupportExtension, allowMergedCache: false);
                 Graphics.RenderMesh(in rp, meshSet.ScreenMesh, 0, mat);
             }
         }
@@ -3520,8 +3603,32 @@ namespace DynamicBoard.Systems
             Quaternion rotation,
             Vector3 worldSurfaceNormal,
             Matrix4x4 boardMatrix,
+            StandStyle standStyle,
+            float extension,
             bool allowMergedCache)
         {
+            if (Mathf.Abs(extension) >= .0001f)
+            {
+                if (mount == MountType.Freestanding || size == BoardSize.Totem)
+                {
+                    if (meshSet.Adjustable == null)
+                        meshSet.Adjustable = MinimalistMeshBuilder.CreateAdjustableStand(size, standStyle);
+                    float min = MinimalistMeshBuilder.MinSupportExtension(SignMode.TransitInfoBoard, size, mount,
+                        showFrame, rotation, worldSurfaceNormal);
+                    DrawStand(in frameParams, meshSet.Adjustable, boardMatrix, Mathf.Clamp(extension, min, 50f));
+                    return;
+                }
+
+                if (mount == MountType.Suspended && meshSet.HousingOnlyMesh != null)
+                {
+                    // Never add a continuous drag length to the merged slope cache.
+                    var adjusted = MinimalistMeshBuilder.ComputeSuspendedCeilingLayout(
+                        size, showFrame, rotation, worldSurfaceNormal, extension);
+                    DrawSlopedSuspendedParts(in frameParams, meshSet.HousingOnlyMesh, in adjusted, boardMatrix);
+                    return;
+                }
+            }
+
             if (mount != MountType.Suspended || size == BoardSize.Totem || meshSet.HousingOnlyMesh == null ||
                 !MinimalistMeshBuilder.TryComputeSuspendedLocalSlope(
                     rotation, worldSurfaceNormal, out Vector3 localNormal, out float slopeX, out float slopeZ))

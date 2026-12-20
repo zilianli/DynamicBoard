@@ -11,13 +11,15 @@ namespace DynamicBoard.Systems
 {
     public partial class SignRenderSystem
     {
+        internal DateTime PreviewTime => m_TextureBaker.GameTime;
         internal int PreviewAssets => m_AssetGeneration;
 
-        internal Texture2D PreviewScreen(Entity entity, uint revision, out int page, out int ad)
+        internal Texture2D PreviewScreen(Entity entity, uint revision, out int page, out int ad, out long clock)
         {
-            page = ad = 0;
+            page = ad = 0; clock = 0;
             if (!m_RenderCaches.TryGetValue(entity, out var cache) || cache.BakedRevision != revision ||
                 cache.BakedAssetGeneration != m_AssetGeneration || !cache.InfoBoardTexture) return null;
+            clock = cache.Clock.Stamp;
             page = cache.Page;
             ad = cache.AdIndex;
             return cache.InfoBoardTexture;
@@ -30,7 +32,7 @@ namespace DynamicBoard.Systems
         // follows content/page changes, never the animation clock or camera position.
         private ValueBinding<string> m_PreviewImages;
         private int m_PreviewRequest = -1;
-        private (Entity sign, uint revision, int assets, int page, int ad) m_PreviewKey;
+        private (Entity sign, uint revision, int assets, int page, int ad, long clock) m_PreviewKey;
         private DynamicTextureBaker m_EditorBaker;
 
         private void BindEditorPreview()
@@ -60,8 +62,11 @@ namespace DynamicBoard.Systems
             }
 
             var data = EntityManager.GetComponentData<DynamicSignData>(e);
-            var screen = m_RenderSystem.PreviewScreen(e, data.ContentRevision, out int page, out int ad);
-            var key = (e, data.ContentRevision, m_RenderSystem.PreviewAssets, page, ad);
+            var screen = m_RenderSystem.PreviewScreen(e, data.ContentRevision, out int page, out int ad, out long clock);
+            if (!screen && data.Mode == SignMode.TransitInfoBoard &&
+                EntityManager.GetComponentData<SignStyleData>(e).ClockMode != 0)
+                clock = m_RenderSystem.PreviewTime.Ticks / TimeSpan.TicksPerMinute;
+            var key = (e, data.ContentRevision, m_RenderSystem.PreviewAssets, page, ad, clock);
             if (m_PreviewKey.Equals(key)) return;
             if (m_PreviewKey.assets != m_RenderSystem.PreviewAssets) m_EditorBaker?.ClearPngBackgroundCache();
             m_PreviewKey = key;
@@ -78,6 +83,7 @@ namespace DynamicBoard.Systems
                     // live render queue or advance the simulation's reading history.
                     var style = EntityManager.GetComponentData<SignStyleData>(e);
                     var baker = m_EditorBaker ??= new DynamicTextureBaker(m_RenderSystem.FontManager, m_RenderSystem.PngManager);
+                    baker.GameTime = m_RenderSystem.PreviewTime;
                     baker.PixelSink = (pixels, w, h) => images.Add(EncodePreview(pixels, w, h));
                     if (data.Mode == SignMode.TransitInfoBoard)
                     {

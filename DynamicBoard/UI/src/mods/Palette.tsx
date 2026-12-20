@@ -1,5 +1,7 @@
+import {tr,statusLabel} from "bindings";
 import React, {useEffect, useState} from "react";
 import {dbActions as db, SelectedSignDto} from "bindings";
+import {rowPaint} from "./DockPreview";
 import s from "./DynamicBoardPanel.module.scss";
 
 
@@ -51,51 +53,71 @@ type Part = [string, string, (color:string) => void, string[]];
 
 export function Palette({sign}: {sign: SelectedSignDto}) {
   const parts: Part[] = [
-    ["底色", sign.bgColor, db.setBackgroundColor, BG_COLOR_PRESETS],
-    ["主字", sign.primaryColor, db.setPrimaryColor, TEXT_COLOR_PRESETS],
-    ["次字", sign.secondaryColor, db.setSecondaryColor, TEXT_COLOR_PRESETS],
-    ["框架", sign.frameColor, db.setFrameColor, FRAME_COLOR_PRESETS],
-    ["强调", sign.accentColor, db.setAccentColor, ACCENT_COLOR_PRESETS],
+    [tr("底色","Base"), sign.bgColor, db.setBackgroundColor, BG_COLOR_PRESETS],
+    [tr("主字","Text"), sign.primaryColor, db.setPrimaryColor, TEXT_COLOR_PRESETS],
+    [tr("次字","Detail"), sign.secondaryColor, db.setSecondaryColor, TEXT_COLOR_PRESETS],
+    [tr("框架","Frame"), sign.frameColor, db.setFrameColor, FRAME_COLOR_PRESETS],
+    [tr("强调","Accent"), sign.accentColor, db.setAccentColor, ACCENT_COLOR_PRESETS],
   ];
   if (sign.mode === 1) parts.push(
-    ["顶栏", sign.headerBgColor, db.setHeaderBgColor, BG_COLOR_PRESETS],
-    ["站名", sign.headerTextColor, db.setHeaderTextColor, TEXT_COLOR_PRESETS],
-    ["滚动底", sign.scrollBgColor, db.setScrollBgColor, BG_COLOR_PRESETS],
-    ["滚动字", sign.scrollTextColor, db.setScrollTextColor, TEXT_COLOR_PRESETS]
+    [tr("顶栏","Header"), sign.headerBgColor, db.setHeaderBgColor, BG_COLOR_PRESETS],
+    [tr("站名","Station"), sign.headerTextColor, db.setHeaderTextColor, TEXT_COLOR_PRESETS],
+    [tr("滚动底","Ticker"), sign.scrollBgColor, db.setScrollBgColor, BG_COLOR_PRESETS],
+    [tr("滚动字","Message"), sign.scrollTextColor, db.setScrollTextColor, TEXT_COLOR_PRESETS]
   );
-  const [index, pick] = useState(0);
-  const [label, color, update, colors] = parts[index] || parts[0];
+  if (sign.mode===1 && sign.clockOptions) parts.push(
+    [tr("时钟","Clock"),sign.clockColor || sign.headerTextColor,db.setClockColor,TEXT_COLOR_PRESETS]
+  );
+  const striped=sign.mode===1 && !!sign.alternateRows;
+  const rowStart=parts.length;
+  if (striped) parts.push(
+    [tr("奇数行","Odd"),sign.oddRowColor || sign.bgColor,c=>db.setRowColor(0,c),BG_COLOR_PRESETS],
+    [tr("偶数行","Even"),sign.evenRowColor || sign.bgColor,c=>db.setRowColor(1,c),BG_COLOR_PRESETS]
+  );
+  const [selected, pick] = useState(0);
+  const index=parts[selected] ? selected : 0;
+  const [label, color, update, colors] = parts[index];
   const [draft, setDraft] = useState(color);
   useEffect(() => setDraft(color), [label, color]);
   useEffect(() => () => db.setTextInputFocused(false), []);
   const hex = draft.trim().replace(/^#/, "").toUpperCase();
   const valid = /^[0-9A-F]{6}$/.test(hex);
   const info = sign.infoBoard;
-  const row = info?.rows[0];
   const arm = sign.targets?.[0];
   return <div className={s.section}>
-    <div className={s.sectionTitle}>配色示意 · 点选要调整的部分</div>
+    {sign.mode===1 && <div className={s.row}>
+      <span>{tr("线路底色","Row colors")}</span>
+      <div className={s.segment}>
+        <button aria-pressed={!striped} onClick={()=>{pick(0);db.setAlternateRows(false);}}>{tr("沿用模板","Template")}</button>
+        <button aria-pressed={striped} onClick={()=>{pick(rowStart);db.setAlternateRows(true);}}>{tr("交替行色","Alternate")}</button>
+      </div>
+    </div>}
+    <div className={s.sectionTitle}>{tr("配色示意 · 点选要调整的部分","Select a color to edit")}</div>
     <div className={s.board} style={{backgroundColor: sign.bgColor,
       borderColor: sign.mode === 1 && sign.mount !== 2 && !sign.showFrame ? "transparent" : sign.frameColor}}
       onClick={() => pick(0)}>
       {sign.mode === 1 && <div className={s.station} style={{backgroundColor:sign.headerBgColor}}
         onClick={e=>{e.stopPropagation();pick(5);}}>
         <div style={{color:sign.headerTextColor}} onClick={e=>{e.stopPropagation();pick(6);}}>
-          {info?.customStationName || info?.stationName || "站名"}
+          {info?.customStationName || info?.stationName || tr("站名","Station")}
         </div>
       </div>}
-      <div className={s.line}>
-        <div className={s.destination} style={{color:sign.primaryColor}}
+      {(striped ? [0,1] : [0]).map(i=>{
+        const row=info?.rows[i];
+        const paint=striped ? rowPaint(sign,row || {status:"运行中"},i,2) : undefined;
+        return <div key={i} className={s.line} style={{backgroundColor:paint?.backgroundColor}}
+          onClick={e=>{e.stopPropagation();pick(striped ? rowStart+i : 0);}}>
+        <div className={s.destination} style={{color:paint?.color || sign.primaryColor}}
           onClick={e=>{e.stopPropagation();pick(1);}}>
-          {sign.mode === 0 ? arm?.customLabel || arm?.name || "目的地" : row?.dest || "线路方向"}
+          {sign.mode === 0 ? arm?.customLabel || arm?.name || tr("目的地","Targets") : row?.dest || (i ? tr("返程方向","Return") : tr("线路方向","Direction"))}
         </div>
-        <div style={{color:sign.secondaryColor}} onClick={e=>{e.stopPropagation();pick(2);}}>
-          {sign.mode === 0 ? arm?.distance || "250 m" : row?.status || "运行中"}
+        <div style={{color:paint?.secondary || sign.secondaryColor}} onClick={e=>{e.stopPropagation();pick(2);}}>
+          {sign.mode === 0 ? arm?.distance || "250 m" : statusLabel(row?.status || "运行中")}
         </div>
-      </div>
+      </div>})}
     </div>
     <div className={s.btnGroup}>{parts.map(([name, value], i) =>
-      <button key={name} className={i === index ? s.frameOn : s.frameOff} onClick={()=>pick(i)}>
+      <button key={name} aria-pressed={i===index} className={i === index ? s.frameOn : s.frameOff} onClick={()=>pick(i)}>
         <div className={s.dot} style={{backgroundColor:value}}/>{name}
       </button>)}</div>
     <div className={s.swatchRow}>{colors.map(c =>
@@ -106,8 +128,12 @@ export function Palette({sign}: {sign: SelectedSignDto}) {
       <input className={s.textInput} value={draft} onFocus={()=>db.setTextInputFocused(true)}
         onBlur={()=>db.setTextInputFocused(false)} onChange={e=>setDraft(e.target.value)}
         onKeyDown={e=>{if(e.key==="Enter" && valid) update("#"+hex);}}/>
-      <button className={s.miniBtn} disabled={!valid} onClick={()=>update("#"+hex)}>应用</button>
+      <button className={s.miniBtn} disabled={!valid} onClick={()=>update("#"+hex)}>{tr("应用","Apply")}</button>
     </div>
-    {!valid && <div className={s.mutedText}>请输入六位色值，例如 #147D89</div>}
+    {!valid && <div className={s.mutedText}>{tr("请输入六位色值，例如 #147D89","Enter six hex digits, e.g. #147D89")}</div>}
+    {striped && <div className={s.row}>
+      <span className={s.note}>{tr("显示两行及以上时生效","Visible with at least two rows")}</span>
+      <button className={s.miniBtn} onClick={db.resetRowColors}>{tr("重置行色","Reset rows")}</button>
+    </div>}
   </div>;
 }

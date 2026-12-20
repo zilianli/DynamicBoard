@@ -624,7 +624,7 @@ namespace DynamicBoard.Rendering
 
         public static Vector2Int GetInfoBoardResolution(BoardSize size)
         {
-            switch (size)
+            switch (SignLogicHelpers.BoardLayoutSize(size))
             {
                 case BoardSize.Small:  return new Vector2Int(512, 300);
                 case BoardSize.Medium: return new Vector2Int(768, 432);
@@ -1003,6 +1003,9 @@ namespace DynamicBoard.Rendering
             int bw=(int)(left+width)-bx;
             int bh=bottom-top;
             if (bw<=0 || bh<=0) return;
+            // A moving strip must not overwrite a manually positioned clock.
+            if (LastClock.Mode>0 && bx<LastClock.X+LastClock.W && bx+bw>LastClock.X &&
+                h-bottom<LastClock.Y+LastClock.H && h-top>LastClock.Y) return;
             if (m_Bands.Count==m_Bands.Items.Count) m_Bands.Items.Add(new Band());
             var b=m_Bands.Items[m_Bands.Count++];
             b.X=bx;
@@ -1283,6 +1286,9 @@ namespace DynamicBoard.Rendering
             else Write(next,x,width,top+band,labelSize,secondary);
         }
 
+        private static Color32 ReadableRowInk(Color32 ink, Color32 bg) =>
+            SignLogicHelpers.ComputeContrastRatio(ink, bg) >= 3f ? ink : SignLogicHelpers.GetContrastingBadgeTextColor(bg);
+
         private void DrawModules(Color32[] pixels,int w,int h,string font, SignStyleData style,
             string station,List<TransitLineDisplayRow> rows,RowPlanResult plan,string prompt,int adTick,bool rounded,BoardSize boardSize,bool platform,string subtitle)
         {
@@ -1333,6 +1339,8 @@ namespace DynamicBoard.Rendering
                 {
                     FillRect(pixels,w,h,x,y,width,height,style.HeaderBgColor);
                     FillRect(pixels,w,h,x,y+height-3,width,3,style.AccentColor);
+                    int reserve = style.ClockFloating ? 0 : PlaceClock(style,w,h,x+pad,y,width-2*pad,height);
+                    width-=reserve;
                     int sub=subtitle.Length==0 ? 0 : (width-2*pad)/3;
                     Field(string.IsNullOrWhiteSpace(station)?"待绑定站点":station,x+pad,y,width-2*pad-sub,height-3,platform?48:38,style.HeaderTextColor);
                     if (sub>0) Field(subtitle,x+width-pad-sub+4,y,sub-4,height-3,platform?32:26,style.HeaderTextColor,true);
@@ -1361,27 +1369,32 @@ namespace DynamicBoard.Rendering
                     int inner=width-2*pad;
                     int code=inner/6, state=inner/4;
                     int line=0;
+                    bool striped=style.AlternateRows==1 && plan.VisibleRows.Count>1;
                     foreach(var entry in plan.VisibleRows)
                     {
                         var row=rows[entry.rowIndex];
+                        // Alternate by visible slot, not route identity or page offset.
+                        Color32 rowBg=striped ? style.RowBackground(line) : style.BackgroundColor;
                         int top=y+rowH*line++;
+                        if (striped) FillRect(pixels,w,h,x,top,width,line==plan.VisibleRows.Count ? y+height-top : rowH,rowBg);
                         if (portrait)
                         {
                             DrawPortraitRow(pixels, w, h, font, in row, x + pad, top, inner, rowH,
-                                style.BackgroundColor, style.AccentColor);
+                                rowBg, style.AccentColor);
                             continue;
                         }
                         var color=row.LineColor.a==0 ? style.AccentColor : row.LineColor;
                         string status=string.IsNullOrWhiteSpace(row.StatusText) ? GetDefaultStatusText(row.Status) : row.StatusText;
                         Color32 pill, accent, label;
-                        Color32 routeInk = style.PrimaryTextColor;
+                        Color32 routeInk = striped && !queue ? ReadableRowInk(style.PrimaryTextColor,rowBg) : style.PrimaryTextColor;
+                        Color32 detailInk = striped && !queue ? ReadableRowInk(style.SecondaryTextColor,rowBg) : style.SecondaryTextColor;
                         if (queue)
                         {
-                            routeInk = accent = label = SignLogicHelpers.QueueInk(row.Status, style.BackgroundColor);
+                            routeInk = accent = label = SignLogicHelpers.QueueInk(row.Status, rowBg);
                             pill = QueueTint(routeInk);
                         }
-                        else SignLogicHelpers.ComputeStatusPillColors(row.Status, style.BackgroundColor, style.PrimaryTextColor,
-                            style.SecondaryTextColor, out pill, out accent, out label);
+                        else SignLogicHelpers.ComputeStatusPillColors(row.Status, rowBg, routeInk,
+                            detailInk, out pill, out accent, out label);
                         if (platform)
                         {
                             string route=row.OriginDestination;
@@ -1396,7 +1409,7 @@ namespace DynamicBoard.Rendering
                             Field(status,x+pad+code+10,top,inner-code-10,half,48,accent,true);
                             if (wide)
                                 DrawWideRoute(pixels,w,h,font,in row,x+pad,top+half,inner,rowH-half,routeInk,
-                                    queue ? SignLogicHelpers.QueueInk(row.Status,style.BackgroundColor,true) : style.SecondaryTextColor,queue,true);
+                                    queue ? SignLogicHelpers.QueueInk(row.Status,rowBg,true) : detailInk,queue,true);
                             else if (stack)
                             {
                                 // Keep the direction marker visible even when a single name scrolls.
@@ -1414,13 +1427,13 @@ namespace DynamicBoard.Rendering
                             else Field(route,x+pad,top+half,inner,half,56,routeInk,true);
                             continue;
                         }
-                        if (line%2==0) FillRect(pixels,w,h,x,top,width,rowH,new Color32(255,255,255,14));
+                        if (!striped && line%2==0) FillRect(pixels,w,h,x,top,width,rowH,new Color32(255,255,255,14));
                         void Neighbours(int start,int available,int origin,int bandHeight)
                         {
                             bool both=!string.IsNullOrEmpty(row.Passed) && !string.IsNullOrEmpty(row.Upcoming);
                             int col=both ? available/2-3 : available;
-                            bool light=!queue && SignLogicHelpers.ComputeRelativeLuminance(style.BackgroundColor)>.35f;
-                            var stopInk = queue ? SignLogicHelpers.QueueInk(row.Status, style.BackgroundColor, true) : default;
+                            bool light=!queue && SignLogicHelpers.ComputeRelativeLuminance(rowBg)>.35f;
+                            var stopInk = queue ? SignLogicHelpers.QueueInk(row.Status, rowBg, true) : default;
                             Field(string.IsNullOrEmpty(row.Passed)?null:(queue?"上站 ":"")+row.Passed,start,origin,col,bandHeight,23,queue?stopInk:light?new Color32(155,15,15,255):new Color32(255,101,94,255));
                             Field(string.IsNullOrEmpty(row.Upcoming)?null:(queue?"下站 ":"")+row.Upcoming,start+available-col,origin,col,bandHeight,23,queue?stopInk:light?new Color32(0,94,49,255):new Color32(67,236,144,255));
                         }
@@ -1435,7 +1448,7 @@ namespace DynamicBoard.Rendering
                             FillRoundedRect(pixels,w,h,x+pad+tag+6,barTop,inner-tag-6,bar,5,pill);
                             Badge(row.LineNumber,x+pad+2,top,tag-4,band,bar,tag/3,GetContrastingTextColor(color));
                             Badge(status,x+pad+tag+8,top,inner-tag-10,band,bar,Math.Min(26,(inner-tag-10)/5),label);
-                            Field(row.OriginDestination,x+pad,top+band,inner,band,28,style.PrimaryTextColor,true);
+                            Field(row.OriginDestination,x+pad,top+band,inner,band,28,routeInk,true);
                             if (showStops) Neighbours(x+pad,inner,top+2*band,band);
                             continue;
                         }
@@ -1449,7 +1462,7 @@ namespace DynamicBoard.Rendering
                         if (WideRoute(boardSize,r.W,in row))
                         {
                             DrawWideRoute(pixels,w,h,font,in row,left,top,space,rowH,routeInk,
-                                queue ? SignLogicHelpers.QueueInk(row.Status,style.BackgroundColor,true) : style.SecondaryTextColor,queue);
+                                queue ? SignLogicHelpers.QueueInk(row.Status,rowBg,true) : detailInk,queue);
                             continue;
                         }
                         // On a two-service S board the destination can still
@@ -1476,7 +1489,7 @@ namespace DynamicBoard.Rendering
                                 {
                                     int inset=(half-fit-4)/2;
                                     Field(from,left+marker,top+inset,available,half,fit,
-                                        SignLogicHelpers.QueueInk(row.Status,style.BackgroundColor,true),fitted:true);
+                                        SignLogicHelpers.QueueInk(row.Status,rowBg,true),fitted:true);
                                     Field("→",left,top+half-inset,marker,half,fit,routeInk,true,true);
                                     Field(to,left+marker,top+half-inset,available,half,fit,routeInk,fitted:true);
                                     continue;
@@ -1489,6 +1502,70 @@ namespace DynamicBoard.Rendering
                     }
                 }
             }
+        }
+
+        // Only the small clock tile is repainted at the next game minute.
+        internal DateTime GameTime { get; set; }
+        internal struct ClockTile
+        {
+            public int X, Y, W, H, Size, Mode;
+            public long Stamp;
+            public long Key(DateTime t) => t.Ticks / (Mode == 3 ? TimeSpan.TicksPerDay : TimeSpan.TicksPerMinute);
+        }
+        internal ClockTile LastClock;
+        internal static DateTime BoardDate(DateTime time, float normalizedDate)
+        {
+            int month = 1 + Math.Min(11, Math.Max(0, (int)(normalizedDate * 12f)));
+            return new DateTime(time.Year, month, 1, time.Hour, time.Minute, 0);
+        }
+
+        internal static string ClockText(DateTime date, int mode) =>
+            date.ToString(mode == 2 ? "HH:mm" : mode == 3 ? "yyyy-MM" : "HH:mm  yyyy-MM",
+                System.Globalization.CultureInfo.InvariantCulture);
+
+        private int PlaceClock(SignStyleData style, int w, int h, int left, int top, int width, int height)
+        {
+            if (style.ClockMode == 0) return 0;
+            bool free = style.ClockFloating;
+            int mode = style.ClockMode == 1 ? (w <= 512 || width < 600 ? 2 : 4) : style.ClockMode;
+            int size = Math.Min(style.ClockSize, free ? 60 : Math.Max(10, (height-6)*2/3));
+            int limit = free ? w*9/10 : width*46/100;
+            int factor = mode == 2 ? 36 : mode == 3 ? 49 : 86;
+            size = Math.Min(size, Math.Max(9,(limit-10)*10/factor));
+            int cw = Math.Min(limit, size*factor/10+10);
+            int ch = Math.Min(free ? h : height-3, size*3/2+2);
+            if (cw < 20 || ch < 10) return 0;
+            int x = free ? left+(w-2*left-cw)*style.ClockX/100 : left+width-cw;
+            int y = free ? 6+(h-ch-12)*(style.ClockY-1)/100 : top+(height-ch)/2;
+            LastClock = new ClockTile { X=x, Y=h-y-ch, W=cw, H=ch, Size=size, Mode=mode };
+            return free ? 0 : cw+6;
+        }
+
+        internal void PaintClock(ref ClockTile tile, SignStyleData style, Color32[] pixels, int stride,
+            Action<int,int,int,int,Color32[]> submit = null)
+        {
+            if (tile.Mode == 0) return;
+            var work = m_BandScratch.Rent(tile.W * tile.H);
+            byte oldFlags=m_TextFlags;
+            try
+            {
+                m_TextFlags=style.TextFlags;
+                string font=style.FontName.ToString(), value=ClockText(GameTime,tile.Mode);
+                int size=tile.Size;
+                while (size>6 && Measure(font,value,size)>tile.W-8) size--;
+                float dx=(tile.W-8-Measure(font,value,size))*style.ClockAlign*.5f;
+                Color32 bg=style.HeaderBgColor;
+                bg.a=255;
+                FillRect(work,tile.W,tile.H,0,0,tile.W,tile.H,bg);
+                DrawText(work,tile.W,tile.H,font,value,size,4+dx,
+                    tile.H*.5f+m_FontManager.GetAscentPixels(font,size)*.36f,
+                    style.ClockColor.a==0 ? style.HeaderTextColor : style.ClockColor);
+                if (submit!=null) submit(tile.X,tile.Y,tile.W,tile.H,work);
+                else for(int j=0;j<tile.H;j++)
+                    Array.Copy(work,j*tile.W,pixels,(tile.Y+j)*stride+tile.X,tile.W);
+                tile.Stamp=tile.Key(GameTime);
+            }
+            finally { m_TextFlags=oldFlags; m_BandScratch.Return(work); }
         }
 
         public Texture2D BakeInfoBoard(
@@ -1504,6 +1581,8 @@ namespace DynamicBoard.Rendering
             (int route,int version,int leg,int page)? reading = null, DirectionHistory history = null,
             float now = 0f, float priorityUntil = 0f, QueueRotation rotation = null)
         {
+            LastClock = default;
+            size = SignLogicHelpers.BoardLayoutSize(size);
             Vector2Int res = GetInfoBoardResolution(size);
             ConfigureText(in style);
             int w = res.x;
@@ -1633,11 +1712,14 @@ namespace DynamicBoard.Rendering
                     style.FixedRowCount, enableScroll, scrollTick % pages, slots, out _);
                 LastRowPlan = plan;
             }
+            if (style.ClockFloating || (m_Panels!=null && m_Panels[0].W==0))
+                PlaceClock(style,w,h,padX,0,w-2*padX,h/6);
             if (m_Panels!=null)
             {
                 DrawModules(pixels,w,h,fontName,style,stationName,rows,plan,
                     emptyPrompt ?? SignLogicHelpers.EmptyBoardPrompt(false,false,hasBoundStop),adTick,roundedCorners,size,platform,
                     auto && style.HeaderSubtitle.Length==0 ? profile.label : style.HeaderSubtitle.ToString());
+                PaintClock(ref LastClock,style,pixels,w);
                 return UploadPixels(pixels,w,h,reuseTexture);
             }
             string subtitle = style.HeaderSubtitle.ToString();
@@ -1663,17 +1745,18 @@ namespace DynamicBoard.Rendering
                 FillRect(pixels, w, h, padX, headerH - 2, w - padX * 2, 2, new Color32(accent.r, accent.g, accent.b, 180));
             }
 
+            int clockSpace = style.ClockFloating ? 0 : PlaceClock(style,w,h,padX,0,w-2*padX,headerH);
             string title = string.IsNullOrWhiteSpace(stationName) ? "TRANSIT STATION" : stationName.Trim();
             float titleCenter = m_TextScale == 100 ? .44f : .36f;
             float titleBaseY = hasSubtitle
                 ? (headerH * titleCenter + m_FontManager.GetAscentPixels(fontName, titleSize) * 0.35f)
                 : ((headerH + m_FontManager.GetAscentPixels(fontName, titleSize) * 0.72f) * 0.5f);
-            DrawField(pixels, w, h, fontName, title, titleSize, padX, w - 2*padX, titleBaseY, headerText);
+            DrawField(pixels, w, h, fontName, title, titleSize, padX, w - 2*padX - clockSpace, titleBaseY, headerText);
 
             if (hasSubtitle)
             {
                 float subBaseY = headerH - 14f;
-                DrawField(pixels, w, h, fontName, subtitle.Trim(), subSize, padX, w - 2*padX, subBaseY,
+                DrawField(pixels, w, h, fontName, subtitle.Trim(), subSize, padX, w - 2*padX - clockSpace, subBaseY,
                     new Color32(headerText.r, headerText.g, headerText.b, 195));
             }
 
@@ -1715,6 +1798,7 @@ namespace DynamicBoard.Rendering
                 Color32 promptColor = SignLogicHelpers.ComputeEmptyPromptColor(primary, secondary);
                 DrawText(pixels, w, h, fontName, msg, emptySize,
                     AlignText(padX, available-tw, .5f), bodyTop + bodyH * 0.5f, promptColor, padX, w-padX);
+                PaintClock(ref LastClock,style,pixels,w);
                 return UploadPixels(pixels, w, h, reuseTexture);
             }
 
@@ -1757,6 +1841,7 @@ namespace DynamicBoard.Rendering
                 }
             }
 
+            bool striped = style.AlternateRows == 1 && visibleCount > 1;
             int curY = bodyTop;
             for (int i = 0; i < visibleCount; i++)
             {
@@ -1783,8 +1868,15 @@ namespace DynamicBoard.Rendering
                     curY += splitGap;
                 }
 
-                // Row background styling (card vs subtle tint vs scroll-zone tint)
-                if (style.LayoutPreset == InfoBoardLayoutPreset.MinimalCard)
+                Color32 rowBg = striped ? style.RowBackground(i) : isScrollRow ? style.ScrollBgColor : style.BackgroundColor;
+                if (striped)
+                {
+                    if (style.LayoutPreset == InfoBoardLayoutPreset.MinimalCard)
+                        FillRoundedRect(pixels, w, h, padX, curY + 3, w - padX * 2, rowH - 6, 8, rowBg);
+                    else
+                        FillRect(pixels, w, h, 0, curY, w, rowH, rowBg);
+                }
+                else if (style.LayoutPreset == InfoBoardLayoutPreset.MinimalCard)
                 {
                     Color32 cardBg = isScrollRow
                         ? new Color32(style.ScrollBgColor.r, style.ScrollBgColor.g, style.ScrollBgColor.b, 140)
@@ -1804,7 +1896,6 @@ namespace DynamicBoard.Rendering
                 int rowPadL = style.LayoutPreset == InfoBoardLayoutPreset.MinimalCard ? (padX + 10) : padX;
                 int rowPadR = style.LayoutPreset == InfoBoardLayoutPreset.MinimalCard ? (padX + 10) : padX;
 
-                Color32 rowBg = isScrollRow ? style.ScrollBgColor : style.BackgroundColor;
                 if (portrait)
                 {
                     DrawPortraitRow(pixels, w, h, fontName, in row, padX, curY, w - 2 * padX, rowH,
@@ -1850,13 +1941,15 @@ namespace DynamicBoard.Rendering
 
                 Color32 pillBg, statusAccent, statusLabelColor;
                 Color32 rowTextColor = isScrollRow ? style.ScrollTextColor : primary;
+                Color32 detailInk = striped && !queue ? ReadableRowInk(secondary,rowBg) : secondary;
+                if (striped && !queue) rowTextColor = ReadableRowInk(rowTextColor,rowBg);
                 if (queue)
                 {
                     rowTextColor = statusAccent = statusLabelColor = SignLogicHelpers.QueueInk(row.Status, rowBg);
                     pillBg = QueueTint(rowTextColor);
                 }
                 else SignLogicHelpers.ComputeStatusPillColors(
-                    row.Status, style.BackgroundColor, primary, secondary,
+                    row.Status, striped ? rowBg : style.BackgroundColor, striped ? rowTextColor : primary, detailInk,
                     out pillBg, out statusAccent, out statusLabelColor);
                 FillRoundedRect(pixels, w, h, statusPillX, statusPillY, statusPillW, statusPillH, 6, pillBg);
                 FillCircle(pixels, w, h, statusPillX + 11, statusPillY + statusPillH / 2, 4, statusAccent);
@@ -1871,7 +1964,7 @@ namespace DynamicBoard.Rendering
                 if (WideRoute(size,20,in row))
                 {
                     DrawWideRoute(pixels,w,h,fontName,in row,(int)destX,curY,(int)maxDestW,rowH,rowTextColor,
-                        queue ? SignLogicHelpers.QueueInk(row.Status,rowBg,true) : secondary,queue);
+                        queue ? SignLogicHelpers.QueueInk(row.Status,rowBg,true) : detailInk,queue);
                 }
                 else if (expanded)
                 {
@@ -1896,9 +1989,11 @@ namespace DynamicBoard.Rendering
                     int viaSize = ScaleText((int)(rowH*.39f),(int)(rowH*.43f));
                     DrawField(pixels,w,h,fontName,destStr,topSize,destX,maxDestW,
                         curY+rowH*.27f+m_FontManager.GetAscentPixels(fontName,topSize)*.36f,rowTextColor,footer:true);
+                    bool light = striped && SignLogicHelpers.ComputeRelativeLuminance(rowBg) > .35f;
                     DrawField(pixels,w,h,fontName,row.Passed+row.Upcoming,viaSize,destX,maxDestW,
                         curY+rowH*.75f+m_FontManager.GetAscentPixels(fontName,viaSize)*.36f,
-                        new Color32(255,101,94,255),footer:true,split:row.Passed?.Length ?? 0,nextInk:new Color32(67,236,144,255));
+                        light ? new Color32(155,15,15,255) : new Color32(255,101,94,255),footer:true,
+                        split:row.Passed?.Length ?? 0,nextInk:light ? new Color32(0,94,49,255) : new Color32(67,236,144,255));
                 }
                 else
                 {
@@ -1916,6 +2011,7 @@ namespace DynamicBoard.Rendering
                 curY += rowH;
             }
 
+            PaintClock(ref LastClock,style,pixels,w);
             return UploadPixels(pixels, w, h, reuseTexture);
         }
 

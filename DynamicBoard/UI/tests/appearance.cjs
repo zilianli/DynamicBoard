@@ -26,8 +26,8 @@ function load(name) {
 }
 modules.bindings=load("bindings.ts");
 const picker=modules["./AppearancePicker"]=load("mods/AppearancePicker.tsx");
-const palette=modules["./Palette"]=load("mods/Palette.tsx");
 modules["./DockPreview"]=load("mods/DockPreview.tsx");
+const palette=modules["./Palette"]=load("mods/Palette.tsx");
 modules["./BoardModules"]=load("mods/BoardModules.tsx");
 const {DynamicBoardPanel}=load("mods/DynamicBoardPanel.tsx");
 const render=(c,props)=>renderToStaticMarkup(React.createElement(c,props));
@@ -41,28 +41,41 @@ for(const mount of [0,1,2,3]){
   const field=street?"streetShape":mount===2?"standStyle":"panelShape";
   for(const value of street?[0,1,2]:[0,1])for(const showFrame of [false,true]){
     const appearance={streetShape:2,panelShape:1,standStyle:1,showFrame,[field]:value};
-    const props={street,mount,appearance};
+    const props={kind:picker.signKind(street,mount),appearance};
     const choices=buttons(picker.AppearancePicker(props));
     const frame=!street&&mount!==2;
     assert.equal(choices.length,street?3:frame?3:2);
     choices.forEach((button,i)=>{
-      const toggle=frame&&i===0;
-      const index=i-Number(frame);
+      const toggle=frame&&i===2;
+      const index=i;
       assert.equal(button.props["aria-pressed"],toggle?showFrame:index===value);
       button.props.onClick();
       const a=toggle?{...appearance,showFrame:!showFrame}:{...appearance,[field]:index};
       assert.deepEqual(calls.pop(),["dynamicBoard","setAppearance",a.streetShape,a.panelShape,a.showFrame,a.standStyle]);
     });
     Object.assign(state,{activeMode:street?1:2,placementMount:mount,appearanceJson:JSON.stringify(appearance)});
-    assert.ok(render(DynamicBoardPanel).includes(render(picker.AppearancePicker,props)));
+    const panel = render(DynamicBoardPanel);
+    assert.ok(panel.includes(render(picker.AppearancePicker,props)));
+    const label=["指路臂","贴墙信息牌","立式信息牌","吊装信息牌"][mount];
+    assert.equal(panel.split(">"+label+"<").length-1,1);
+    assert.ok(panel.indexOf('role="heading"')>=0 && panel.indexOf('role="heading"')<panel.indexOf('role="group"'));
+    assert.equal(panel.includes("边框"),frame);
+    assert.equal((panel.match(/>信息牌</g)||[]).length,1);
+    assert.equal((panel.match(/>0\.00 m</g)||[]).length,1);
+    assert.doesNotMatch(panel,/微调高度/);
     count++;
   }
 }
 state.placementSize=3;
+state.activeMode=0;
+assert.equal(render(DynamicBoardPanel).split("选择标牌").length-1,1);
+assert.doesNotMatch(render(DynamicBoardPanel),/role="heading"|边框/);
+state.activeMode=2;
 state.placementMount=1;
 state.appearanceJson="bad json";
 const html=render(DynamicBoardPanel);
 assert.match(html,/极简超薄/);
+assert.match(html,/立式信息牌/);
 assert.doesNotMatch(html,/圆角矩形/);
 const sign={bgColor:"#123456",mode:0,targets:[{armKey:"1:1/2:1",name:"市中心",distance:"350 m"}]};
 const streetHtml=render(palette.Palette,{sign});
@@ -78,7 +91,7 @@ const dock=modules["./DockPreview"];
 const rows=["B1","T1","M1","R1","B2"].map((line,i)=>({
   line,routeIndex:i,routeVersion:1,dest:"终点"+i,status:"运行中",color:"#226699"
 }));
-const info={...sign,mode:1,entityIndex:1,infoBoard:{stationName:"中央站",rows,stopCount:4}};
+const info={...sign,mode:1,mount:1,size:1,entityIndex:1,infoBoard:{stationName:"中央站",rows,stopCount:4}};
 let clicked;
 const board=dock.DockPreview({sign:info,onRoute:row=>clicked=row});
 for (const emptyPrompt of ["请选择车站或站台","附近无匹配站点，请检查交通类型","已选站点无匹配站台，请检查交通类型","本站暂无停靠线路"]) {
@@ -107,12 +120,34 @@ assert.deepEqual(calls.pop(),["dynamicBoard","applyStylePreset","城际绿白"])
 Object.assign(state,{activeMode:0,selectedSignJson:JSON.stringify(info)});
 const selectedHTML=render(DynamicBoardPanel);
 assert.match(selectedHTML,/管理站点/);
+assert.match(selectedHTML,/贴墙信息牌.*圆角矩形.*边框.*管理站点.*类别.*吊装.*尺寸.*XXL/);
+assert.doesNotMatch(selectedHTML,/双行分隔|添加目的地/);
+for(const [mount,name] of [[2,"立式信息牌"],[3,"吊装信息牌"]]){
+  state.selectedSignJson=JSON.stringify({...info,mount});
+  const edit=render(DynamicBoardPanel);
+  assert.equal(edit.split(">"+name+"<").length-1,1);
+  assert.equal(edit.includes("边框"),mount===3);
+  assert.equal(edit.includes("灯箱"),mount===2);
+}
+state.selectedSignJson=JSON.stringify(sign);
+const armEdit=render(DynamicBoardPanel);
+assert.match(armEdit,/指路臂.*目的地.*添加目的地.*双行分隔/);
+assert.doesNotMatch(armEdit,/管理站点|XXL|边框|>线路</);
+state.selectedSignJson=JSON.stringify({...sign,targets:Array(6).fill(sign.targets[0])});
+assert.match(render(DynamicBoardPanel),/管理目的地/);
+assert.doesNotMatch(render(DynamicBoardPanel),/添加目的地/);
+state.selectedSignJson=JSON.stringify({...info,infoBoard:{rows:[],stopCount:0,stationName:"待绑定站点",hasBoundStop:false,emptyPrompt:"请选择车站或站台"}});
+assert.doesNotMatch(render(DynamicBoardPanel),/待绑定站点/);
+assert.match(render(DynamicBoardPanel),/请选择车站或站台/);
+state.selectedSignJson=JSON.stringify(info);
 assert.match(selectedHTML,/完成并继续放置/);
 assert.doesNotMatch(selectedHTML,/确认删除/);
 state.activeMode=4;
 assert.match(render(DynamicBoardPanel),/结束点选/);
 state.activeMode=5;
 assert.match(render(DynamicBoardPanel),/取消移动/);
+assert.match(render(DynamicBoardPanel),/贴墙信息牌/);
+assert.doesNotMatch(render(DynamicBoardPanel),/边框|管理站点/);
 state.activeMode=2;
 assert.doesNotMatch(render(DynamicBoardPanel),/管理站点|完成并继续放置/);
 state.isToolActive=false;
@@ -143,7 +178,22 @@ function streetView(...targets){
   return rerender();
 }
 state.isToolActive=true;
+assert.equal(findText(rerender(),"XXL").length,0,"Fixed tall boards must not offer landscape sizes");
+findText(rerender(),"立式")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setPlacementMount",2]);
+state.placementSize=1;
+for(const [label,id] of [["L",2],["XL",4],["XXL",5],["竖版",3]]){
+  findText(rerender(),label)[0].props.onClick();
+  assert.deepEqual(calls.pop(),["dynamicBoard","setPlacementSize",id]);
+}
+slots.length=0;
 state.activeMode=0;
+findText(rerender(),"XL")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setSelectedBoardSize",4]);
+findText(rerender(),"吊装")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setSelectedMount",3]);
+findText(streetView(armA,armB),"双行分隔")[0].props.onClick();
+assert.deepEqual(calls.pop(),["dynamicBoard","setStreetLayout",1]);
 findText(streetView(armA,armB),"目的地")[0].props.onClick();
 findText(streetView(armA,armB),"定制")[0].props.onClick();
 function aliasInput(view) {
@@ -235,6 +285,10 @@ const compact=rerender();
 assert.equal(findText(compact,"4 个站台 · 5 条线路").length,1);
 findText(compact,"管理站点")[0].props.onClick();
 const editor=rerender();
+for(const [label,id] of [["L",2],["XL",4],["XXL",5],["竖版",3]]){
+  findText(editor,label)[0].props.onClick();
+  assert.deepEqual(calls.pop(),["dynamicBoard","setSelectedBoardSize",id]);
+}
 assert.equal(findText(editor,"内容预览 · 最多 6 行").length,1);
 assert.equal(findText(editor,"未匹配").length,1);
 for(const [i,bt] of boundTargets.entries()){
@@ -330,9 +384,12 @@ const mod=load("mods/BoardModules.tsx");
 assert.ok(!mod.valid(mod.decode("H:0,0,20,4;0,3,20,17;-;-")));
 assert.ok(mod.valid(mod.decode("P:0,0,20,5;0,5,20,15;-;-")));
 slots.length=0;
+let layout;
 function draw(){
   cursor=0;
-  return mod.BoardModules({sign:{...filtered,size:2,ads:["","",""]},edit:true,files:["广告.png","蓝.png"]});
+  const sign={...filtered,size:2,ads:["","",""]};
+  layout=mod.boardDraft(sign,...modules.react.useState(null));
+  return mod.BoardModules({sign,layout,edit:true,files:["广告.png","蓝.png"]});
 }
 findText(draw(),"右侧广告")[0].props.onClick();
 findText(draw(),"广告.png")[0].props.onClick();
@@ -343,9 +400,8 @@ assert.ok(renderToStaticMarkup(draw()).includes("2 · 蓝.png"));
 findText(draw(),"完整显示")[0].props.onClick();
 assert.deepEqual(calls.pop(),["dynamicBoard","setPngFitMode",2]);
 const unsaved=renderToStaticMarkup(draw());
-assert.ok(unsaved.indexOf("应用分区")<unsaved.indexOf("把 PNG"),"apply must precede long asset lists");
-assert.equal(findText(draw(),"应用分区").length,1);
-findText(draw(),"应用分区")[0].props.onClick();
+assert.doesNotMatch(unsaved,/应用分区|撤销草稿/);
+draw(); layout.apply();
 assert.deepEqual(calls.pop(),["dynamicBoard","setAds","广告.png","蓝.png",""]);
 assert.deepEqual(calls.pop(),["dynamicBoard","setPanels","H:0,0,20,4;0,4,14,14;0,18,20,2;14,4,6,14"]);
 findText(draw(),"站台单班")[0].props.onClick();
@@ -356,11 +412,11 @@ assert.match(renderToStaticMarkup(draw()),/终点1/);
 findText(draw(),"右侧广告")[0].props.onClick();
 findText(draw(),"车站自动")[0].props.onClick();
 assert.match(renderToStaticMarkup(draw()),/广告\.png\s+\/\s+蓝\.png/);
-findText(draw(),"应用分区")[0].props.onClick();
+draw(); layout.apply();
 assert.deepEqual(calls.pop(),["dynamicBoard","setAds","广告.png","蓝.png",""]);
 assert.deepEqual(calls.pop(),["dynamicBoard","setPanels","A:0,0,20,4;0,4,14,14;0,18,20,2;14,4,6,14"]);
 findText(draw(),"无广告")[0].props.onClick();
-findText(draw(),"应用分区")[0].props.onClick();
+draw(); layout.apply();
 assert.deepEqual(calls.pop(),["dynamicBoard","setAds","广告.png","蓝.png",""]);
 assert.deepEqual(calls.pop(),["dynamicBoard","setPanels","A:0,0,20,4;0,4,20,14;0,18,20,2;-"]);
 // Advertising geometry and station mode must be independent in either click order.
@@ -370,7 +426,7 @@ for(const [mode,kind] of [["车站自动","A"],["站台单班","P"],["门厅多�
     for(const order of [[mode,ad],[ad,mode]]){
       slots.length=0;
       for(const label of order)findText(draw(),label)[0].props.onClick();
-      findText(draw(),"应用分区")[0].props.onClick();
+      draw(); layout.apply();
       assert.deepEqual(calls.pop(),["dynamicBoard","setPanels",kind+geometry],order.join(" → "));
     }
   }
@@ -441,6 +497,11 @@ for(const size of [2,3]){
   assert.deepEqual(dock.previewRows({...sign,layoutPreset:0},3),arrivals.slice(0,3));
 }
 const wideQueue=queuePreview({...portraitSign,size:2});
+for (const size of [4,5]) {
+  assert.equal(queuePreview({...portraitSign,size}),wideQueue,"XL and XXL share the L queue");
+  assert.equal(dock.boardLayoutSize(size),2);
+  assert.equal(dock.isWideBoard(size),true);
+}
 assert.doesNotMatch(wideQueue,/>等候<|>开往 /);
 assert.match(wideQueue,/#1<\/div><div[^>]*>→ [^<]*#3/);
 slots.length=0;
@@ -454,6 +515,51 @@ const hallRows=[
 ];
 const hall={...rail,size:2,autoSingle:false,infoBoard:{...rail.infoBoard,rows:hallRows}};
 const hallView=renderToStaticMarkup(mod.BoardModules({sign:hall,edit:false,files:[]}));
+{
+  const striped={...hall,alternateRows:true,oddRowColor:"#132948",evenRowColor:"#F4F7FC",
+    layoutPreset:4,previewSlots:4,panelLayout:"H:0,0,20,4;0,4,20,14;0,18,20,2;-"};
+  assert.doesNotMatch(streetHtml,/交替行色|偶数行|重置行色/);
+  assert.doesNotMatch(infoHtml,/偶数行|重置行色/);
+  assert.match(render(palette.Palette,{sign:striped}),/交替行色.*奇数行.*偶数行.*重置行色/);
+  for(const markup of [render(dock.DockPreview,{sign:striped}),queuePreview(striped),queuePreview(striped,true)]){
+    assert.match(markup,/background-color:#132948.*background-color:#F4F7FC.*background-color:#132948/);
+  }
+  assert.doesNotMatch(render(dock.DockPreview,{sign:{...striped,previewSlots:1}}),/#132948|#F4F7FC/);
+  assert.doesNotMatch(queuePreview({...striped,alternateRows:false}),/#132948|#F4F7FC/);
+  const approaching={status:"即将进站"};
+  assert.equal(dock.rowPaint(striped,approaching,0,2).color,"#ffca46");
+  assert.equal(dock.rowPaint(striped,approaching,1,2).color,"#7c4200");
+  assert.equal(dock.rowPaint({...striped,layoutPreset:0,primaryColor:"#FFFFFF"},approaching,1,2).color,"#0A0F1C");
+  slots.length=0;
+  const interactivePalette=load("mods/Palette.tsx");
+  const paletteView=()=>{cursor=0;return interactivePalette.Palette({sign:striped});};
+  const controls=()=>buttons(paletteView());
+  function clickPart(name){
+    controls().find(b=>React.Children.toArray(b.props.children).includes(name)).props.onClick();
+  }
+  clickPart("沿用模板");
+  assert.deepEqual(calls.pop(),["dynamicBoard","setAlternateRows",false]);
+  clickPart("交替行色");
+  assert.deepEqual(calls.pop(),["dynamicBoard","setAlternateRows",true]);
+  for(const [slot,name] of ["奇数行","偶数行"].entries()){
+    clickPart(name);
+    controls().find(b=>b.props["aria-label"]==="#1D4ED8").props.onClick();
+    assert.deepEqual(calls.pop(),["dynamicBoard","setRowColor",slot,"#1D4ED8"]);
+    inputs122(paletteView())[0].onChange({target:{value:"#abc"}});
+    assert.ok(controls().find(b=>b.props.children==="应用").props.disabled);
+    inputs122(paletteView())[0].onChange({target:{value:"  #a4C19e "}});
+    inputs122(paletteView())[0].onKeyDown({key:"Enter"});
+    assert.deepEqual(calls.pop(),["dynamicBoard","setRowColor",slot,"#A4C19E"]);
+  }
+  clickPart("重置行色");
+  assert.deepEqual(calls.pop(),["dynamicBoard","resetRowColors"]);
+  console.log("Alternating backgrounds, scoped palette controls and per-row contrast passed");
+}
+for(const size of [4,5]){
+  slots.length=0;
+  cursor=0;
+  assert.equal(renderToStaticMarkup(mod.BoardModules({sign:{...hall,size},edit:false,files:[]})),hallView);
+}
 assert.match(hallView,/#1\s*→[^<]*#3</);
 assert.match(hallView,/#1\s*→[^<]*#1（环线）</);
 assert.match(hallView,/北站 → 南站/);
@@ -588,4 +694,42 @@ console.log("Panel layout validation, compact capacity and PNG routing passed");
   click(tick(),"线路");
   assert.ok(!editBox(tick()));
   console.log("Live route edit stability, preview order, replacement and board switch passed");
+}
+
+{
+  Object.assign(state,{isToolActive:true,activeMode:6,selectedSignJson:JSON.stringify(info),
+    draftValues:"[2.62,4.68,-3.5,15,4.68,1,1]"});
+  const fine = render(DynamicBoardPanel,{});
+  for (const label of ["X","Y 高度","Z","水平旋转"]) {
+    assert.ok(fine.includes('aria-label="'+label+'"'));
+    for(const action of ["减少","增加"]) assert.ok(fine.includes('aria-label="'+label+' '+action+'"'));
+  }
+  for (const n of ["2.62","4.68","-3.50","15.00"]) assert.ok(fine.includes('value="'+n+'"'));
+  assert.match(fine,/role="checkbox"[^>]+aria-checked="true"/);
+  state.draftValues="[0,0,0,0,0,0,0]";
+  assert.doesNotMatch(render(DynamicBoardPanel,{}),/支架随动伸缩/);
+  modules.bindings.dbActions.setDraftValue(3,5,true);
+  assert.deepEqual(calls.pop().slice(1),["setDraftValue",3,5,true]);
+  console.log("Draft inputs, axis steps, rotation and support visibility passed");
+}
+
+{
+  slots.length=0;
+  Object.assign(state,{isToolActive:true,englishUI:true,activeMode:0,selectedSignJson:JSON.stringify({...info,frameColor:"#E6F2FF"})});
+  const view=rerender();
+  for (const name of ["Apply","Undo","Save preset","Type","Size"]) assert.equal(findText(view,name).length,1,name);
+  findText(view,"Undo")[0].props.onClick();
+  assert.deepEqual(calls.pop(),["dynamicBoard","finishChanges",1,true]);
+  findText(view,"Apply")[0].props.onClick();
+  assert.deepEqual(calls.pop(),["dynamicBoard","finishChanges",1,false]);
+  findText(view,"Save preset")[0].props.onClick();
+  assert.equal(findText(rerender(),"Apply and save").length,1);
+  const framed={...info,frameColor:"#E6F2FF",panelShape:1,showFrame:true};
+  assert.equal(dock.previewFrame(framed).border,"4rem solid #E6F2FF");
+  assert.equal(dock.previewFrame({...framed,showFrame:false}).border,"0rem solid #E6F2FF");
+  assert.equal(dock.previewFrame({...framed,mount:2,standStyle:1}).border,"2rem solid #E6F2FF");
+  assert.equal(dock.previewFrame({...framed,mount:2,standStyle:0}).border,"6rem solid #E6F2FF");
+  assert.match(renderToStaticMarkup(mod.BoardModules({sign:framed,image:"sample",edit:false,files:[]})),/4rem solid #E6F2FF/);
+  assert.equal(dock.previewFrame(framed).borderRadius,"12rem");
+  console.log("English global controls, undo scope and frame preview passed");
 }

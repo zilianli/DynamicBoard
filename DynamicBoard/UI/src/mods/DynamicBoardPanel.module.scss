@@ -65,15 +65,49 @@
 }
 .brand, .assetRow, .tileFace { justify-content: space-between; }
 .brand, .heading { font-size: 15rem; font-weight: 700; color: #edf6fc; }
+.brand .language { font-size:12rem; font-weight:700; color:#8ae7ff; background:#233f54; border-radius:4rem; padding:3rem 8rem; }
+.brand .language:hover { background:#12658a; }
 .brandTag { font-size: 10rem; letter-spacing: 1rem; color: #74cfec; }
 .heading { margin-right: 14rem; }
 .head {
+  justify-content: flex-end;
   flex-shrink: 0;
-  padding: 0 12rem;
+  flex-wrap: wrap;
+  padding: 3rem 12rem;
   background-color: #111d2a;
-  height: 42rem;
+  min-height: 42rem;
   border-bottom: 1rem solid #324759;
 }
+.armTitle, .boardTitle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  height: 23rem;
+  margin-right: 12rem;
+  padding-right: 14rem;
+  border-right: 1rem solid #395064;
+  font-size: 16rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.armTitle { color: #ffcf75; }
+.boardTitle { color: #79e0ff; }
+.descriptor { color: #b7cddd; white-space: nowrap; }
+.kindIcon { position: relative; width: 21rem; height: 20rem; margin-right: 7rem; }
+.kindFace, .armMount, .kindTip, .standMount, .wallMount, .hangingMount { position: absolute; }
+.kindFace {
+  left: 2rem; top: 4rem; width: 18rem; height: 12rem;
+  border: 2rem solid #79e0ff; border-radius: 2rem;
+}
+.wallMount { left: 0; top: 1rem; width: 2rem; height: 18rem; background-color: #79e0ff; }
+.wallMount + .kindFace { left: 5rem; width: 16rem; }
+.standMount { left: 9rem; top: 15rem; width: 3rem; height: 5rem; background-color: #79e0ff; }
+.hangingMount { left: 6rem; top: 0; width: 10rem; height: 5rem; border-left: 2rem solid #79e0ff; border-right: 2rem solid #79e0ff; }
+.armMount, .kindTip, .armTitle .kindFace { background-color: #ffcf75; }
+.armMount { left: 1rem; top: 1rem; width: 3rem; height: 19rem; }
+.kindTip { left: 13rem; top: 5rem; width: 7rem; height: 7rem; transform: rotate(45deg); }
+.armTitle .kindFace { left: 3rem; top: 4rem; width: 14rem; height: 9rem; border: none; border-radius: 0; }
 .segment, .modes { flex-shrink: 0; }
 .segment button, .modes button, .assetRow button, .fold, .link, .commit, .close, .tab {
   padding: 5rem 9rem;
@@ -103,31 +137,97 @@
 }
 .dimensions .segment { margin-right: 10rem; }
 .dimensions button { padding: 4rem 8rem; }
-.tab { background-color: transparent; color: #c7d9e8; margin-right: 3rem; padding: 6rem 12rem; }
+.tab { background-color: transparent; color: #c7d9e8; margin-right: 3rem; padding: 5rem 7rem; }
+.head .dimensions button { flex: 0 0 auto; min-width: 30rem; height: 30rem; padding: 0 7rem; }
+.head .dimensions .segment:last-child { margin-right: 0; }
+.head .elevation button { padding: 0 5rem; }
 .tab[aria-pressed="true"] { color: #8fe5ff; background-color: #1c4157; }
 .headSpace { flex: 1; min-width: 6rem; }
+// Keep the longer English actions on one line at 16:9. Wrapped controls stay right-aligned.
+.englishHead .tab, .englishHead .fold, .englishHead .commit {
+  font-size: 13rem;
+  padding: 5rem;
+  margin-right: 2rem;
+}
+.englishHead .boardTitle, .englishHead .armTitle {
+  font-size: 15rem;
+  padding-right: 7rem;
+  margin-right: 7rem;
+}
 .fold { flex-shrink: 0; color: #95e2fa; background-color: #20394b; }
+@media (max-aspect-ratio: 31/20) {
+  .head { padding: 3rem 7rem; }
+  .head .armTitle, .head .boardTitle { padding-right: 7rem; margin-right: 7rem; font-size: 14rem; }
+  .head .dimensions button { min-width: 21rem; padding: 0 3rem; }
+  .head .segment button, .head .tab, .head .fold { font-size: 13rem; }
+  .head .elevation button, .head .tab, .head .fold { padding-left: 4rem; padding-right: 4rem; }
+  .head .elevation .elevBadge { min-width: 62rem; padding: 0 3rem; font-size: 13rem; }
+}
 .close { background-color: transparent; color: #d6e6f2; font-size: 18rem; padding: 0 6rem; }
 .link { background-color: #193e52; color: #99e2fb; }
 .note, .hint { color: #b7cddd; font-size: 13rem; line-height: 17rem; }
 .hint { max-height: 51rem; overflow-y: auto; }
 .note { padding: 6rem 0; }
 .quick { height: 100rem; padding: 6rem 12rem; justify-content: center; }
+.draftEditor { width: 100%; display: flex; flex-direction: column; }
+.draftRow, .draftField, .supportCheck {
+  display: flex; flex-direction: row; align-items: center;
+}
+.draftRow {
+  height: 43rem; justify-content: space-between;
+  .segment button { padding: 4rem 8rem; font-size: 13rem; }
+}
+.draftField {
+  font-weight: 700;
+  button {
+    width: 29rem; height: 31rem; background-color: #31485f;
+    border-radius: 4rem; font-size: 17rem; text-align: center;
+    margin: 0 5rem;
+    &:hover { background-color: #12789b; }
+  }
+  input {
+    width: 76rem; height: 31rem; padding: 3rem; font-size: 15rem;
+    text-align: center; color: #fff; background-color: #0a1421;
+    border: 1rem solid #455d72; border-radius: 4rem;
+    &:focus { border-color: #6edbff; }
+  }
+}
+.supportCheck {
+  font-size: 14rem;
+  span {
+    width: 18rem; height: 18rem; margin-right: 7rem;
+    border-radius: 3rem; border: 1rem solid #85a3b6;
+    text-align: center; color: #fff; background-color: #0a1421;
+  }
+  &[aria-checked="true"] span { background-color: #087ca6; border-color: #65d9ff; }
+  &:hover, &:focus { color: #73e2ff; }
+}
 .quickShapes { width: 40%; margin-right: 14rem; }
-.quickShapes .section { padding: 0; margin: 0; }
-.quickShapes .options, .quickShapes .sectionTitle { margin: 0; }
-.quickShapes .frameOn, .quickShapes .frameOff { margin: 0; padding: 1rem 6rem; }
-.quickShapes .caption { height: 22rem; margin-bottom: 2rem; }
-.quickShapes .option, .quickShapes .chosen { padding: 4rem 0; }
+.quickShapes .options { margin: 0; }
+.quickShapes .option, .quickShapes .chosen, .quickStyles .tile {
+  box-sizing: border-box;
+  height: 80rem;
+  padding: 6rem;
+  justify-content: center;
+  line-height: 18rem;
+  margin: 0 5rem 0 0;
+  &:last-child { margin-right: 0; }
+}
+.quickShapes .sample, .quickStyles .tileFace { height: 40rem; margin-bottom: 5rem; }
 .quickStyles {
   flex: 1; min-width: 0;
   border-left: 1rem solid #354b5d;
   padding-left: 12rem;
 }
 .quickStyles .tiles { flex-wrap: nowrap; }
-.quickStyles .tile { flex: 1; width: auto; margin-bottom: 0; }
-.summary { display: flex; flex-direction: column; align-items: flex-start; }
-.summary .clip { max-width: 100%; margin-bottom: 4rem; }
+.quickStyles .tile { flex: 1; width: auto; }
+.summary { display: flex; flex-direction: column; height: 80rem; justify-content: space-between; }
+.summaryLine { display: flex; flex-direction: row; align-items: center; }
+.summaryLine .clip { min-width: 0; margin-right: 12rem; font-weight: 700; }
+.summaryLine .note { flex-shrink: 0; margin-right: 8rem; }
+.summaryLine .link { margin-left: auto; flex-shrink: 0; }
+.summary .dimensions .segment { flex-grow: 1; }
+.summary .dimensions .segment:last-child { margin-right: 0; }
 .categoryPicker .segment { margin-bottom:6rem; }
 .categoryPicker .note { margin-bottom:8rem; }
 .snapshot { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
@@ -445,17 +545,28 @@
   }
 }
 
+.elevation {
+  button, .elevBadge {
+    box-sizing: border-box;
+    height: 30rem;
+    padding: 0 8rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
 .elevBadge {
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: center;
-  padding: 2.5rem 7rem;
+  min-width: 76rem;
+  margin-right: 4rem;
   border-radius: 4rem;
   background-color: rgba(14, 165, 233, 0.18);
   border: 1rem solid rgba(56, 189, 248, 0.45);
   color: #7dd3fc;
-  font-size: 12rem;
+  font-size: 14rem;
   font-weight: 700;
   line-height: 15rem;
   white-space: nowrap;
@@ -701,12 +812,12 @@
 
 .section, .body > div { flex-shrink: 0; }
 .sectionTitle { color: #b8d0df; font-size: 13rem; }
-.caption, .options, .line, .frameOn, .frameOff {
+.options, .line, .frameOn, .frameOff {
   display: flex;
   flex-direction: row;
   align-items: center;
 }
-.caption, .line { justify-content: space-between; }
+.line { justify-content: space-between; }
 .options { margin-bottom: 8rem; flex-shrink: 0; }
 .option, .chosen {
   flex: 1;
@@ -737,6 +848,13 @@
 }
 .destination { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sample { position: relative; width: 60rem; height: 33rem; margin-bottom: 3rem; }
+.switchOn, .switchOff {
+  position: absolute; top: 6rem; left: 12rem; width: 36rem; height: 18rem;
+  display: flex; flex-direction: row; align-items: center;
+  padding: 0 3rem; border-radius: 10rem; background-color: #516576;
+  > div { width: 12rem; height: 12rem; border-radius: 6rem; background-color: #edf6fc; }
+}
+.switchOn { background-color: #078ab4; justify-content: flex-end; }
 .post, .arm, .tip, .pedestal, .rectangle, .roundPanel, .lightBox, .slim { position: absolute; }
 .post { left: 4rem; top: 3rem; height: 30rem; width: 3rem; background-color: #87a7b5; }
 .arm, .roundArm {
@@ -774,3 +892,20 @@
 .playback .note { padding: 2rem 0; font-size: 12rem; line-height: 15rem; }
 .playback .inputRow { margin-bottom: 3rem; }
 .playback .commit { padding: 6rem 10rem; margin-top: 2rem; }
+
+.globalActions, .saveBar, .dimGroup { display:flex; flex-direction:row; align-items:center; flex-shrink:0; }
+.globalActions { border-right:1rem solid #395064; padding-right:4rem; margin-right:4rem; }
+.globalActions .commit, .saveBar .commit { padding:5rem 10rem; margin-right:4rem; }
+.saveBar { padding:6rem 12rem; background-color:#1c3449; justify-content:flex-end; }
+.saveBar .textInput { flex:0 0 235rem; margin:0 10rem; }
+.dimGroup > span { color:#b9d0df; font-size:13rem; margin-right:7rem; }
+.dimGroup + .dimGroup { border-left:1rem solid #456073; padding-left:10rem; }
+.canvas .dimensions { flex-direction:column; align-items:stretch; margin-top:7rem; }
+.canvas .dimGroup + .dimGroup { border-left:0; padding-left:0; }
+.canvas .dimGroup > span { width:45rem; }
+.canvas .dimGroup .segment { flex:1; margin-right:0; }
+.summary .dimGroup { flex:1; }
+.summary .dimGroup .segment { margin-right:0; }
+.summary .dimGroup + .dimGroup { margin-left:9rem; }
+.summary .dimGroup button { padding:4rem; }
+.moduleCanvas, .face { box-sizing:border-box; }

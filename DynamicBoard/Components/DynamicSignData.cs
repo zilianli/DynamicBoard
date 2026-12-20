@@ -6,7 +6,8 @@ namespace DynamicBoard.Components
 {
     public struct DynamicSignData : IComponentData, IQueryTypeParameter, ISerializable
     {
-        private const int kCurrentVersion = 2;
+        private const int kRoadAnchorVersion = 2;
+        private const int kSupportVersion = 3;
 
         public SignMode Mode;
         public BoardSize Size;
@@ -23,11 +24,19 @@ namespace DynamicBoard.Components
         public Entity RoadEdge;
         public float RoadCurvePosition;
 
+        // v3: signed change in support length in metres, independent of the board's elevation.
+        public float SupportExtension;
+
         public uint ContentRevision;
+
+        public static float ClampSupportExtension(float meters) =>
+            math.isfinite(meters) ? math.clamp(meters, -8f, 50f) : 0f;
 
         public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
         {
-            writer.Write(kCurrentVersion);
+            // Keep the exact v2 payload for signs that still have their original support.
+            float extension = ClampSupportExtension(SupportExtension);
+            writer.Write(extension == 0f ? kRoadAnchorVersion : kSupportVersion);
             writer.Write((byte)Mode);
             writer.Write((byte)Size);
             writer.Write((byte)Mount);
@@ -38,11 +47,14 @@ namespace DynamicBoard.Components
             writer.Write(AttachedBuilding);
             writer.Write(RoadEdge);
             writer.Write(RoadCurvePosition);
+            if (extension != 0f)
+                writer.Write(extension);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
         {
             reader.Read(out int version);
+            SupportExtension = 0f;
             if (version >= 1)
             {
                 reader.Read(out byte mode);
@@ -58,7 +70,7 @@ namespace DynamicBoard.Components
                 reader.Read(out SurfaceNormal);
                 reader.Read(out AttachedBuilding);
 
-                if (version >= 2)
+                if (version >= kRoadAnchorVersion)
                 {
                     reader.Read(out RoadEdge);
                     reader.Read(out RoadCurvePosition);
@@ -67,6 +79,12 @@ namespace DynamicBoard.Components
                 {
                     RoadEdge = Entity.Null;
                     RoadCurvePosition = 0.5f;
+                }
+
+                if (version >= kSupportVersion)
+                {
+                    reader.Read(out float extension);
+                    SupportExtension = ClampSupportExtension(extension);
                 }
 
                 if (Mode == SignMode.TransitInfoBoard && Size == BoardSize.Totem)

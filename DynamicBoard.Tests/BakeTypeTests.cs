@@ -35,6 +35,9 @@ namespace DynamicBoard.Tests
                     return frame;
                 }
                 var normal = Bake();
+                foreach (var size in new[] { BoardSize.XL, BoardSize.XXL })
+                    Assert(normal.SequenceEqual(Bake(size)) && width == 1024 && frame.Length == 1024 * 512,
+                        $"{size} must reproduce L pixels without a larger texture");
                 style.TextScale = 100;
                 Assert(normal.SequenceEqual(Bake()), "Default scale is not 100%");
                 style.TextFlags = 1;

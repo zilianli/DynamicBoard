@@ -13,7 +13,9 @@ namespace DynamicBoard.Components
         Small = 0,   // 1.2m x 0.7m
         Medium = 1,  // 2.0m x 1.12m
         Large = 2,   // 3.6m x 1.8m
-        Totem = 3    // 0.92m x 2.0m
+        Totem = 3,   // 0.92m x 2.0m (keep the saved ID)
+        XL = 4,      // 10m x 5m
+        XXL = 5      // 25m x 12.5m
     }
 
     public enum MountType : byte

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.Remoting.Messaging;
+using System.Runtime.Remoting.Proxies;
 using System.Security.Cryptography;
 using System.Text;
 using Colossal.Serialization.Entities;
@@ -98,6 +100,12 @@ namespace DynamicBoard.Tests
             Run("DB-16: Same-filename custom font reload invalidates cached face & glyphs; delete falls back", TestDb16FontReload);
             Run("DB-17: 6-arm clearance >= 2.0m (including collar) & cylinder outward triangle winding", TestDb17Geometry);
             Run("RT-01: Conflict-free PgUp/PgDn + Shift fine, latched capture, 2-decimal format, text-focus block & dedup", TestRt01ElevationAndKeybindingConflict);
+            Run("Underground elevation: clamped deltas, negative anchors and legacy offsets", TestUndergroundElevation);
+            Run("Underground station: finite width, slope and cursor direction", TestStationSection);
+            Run("Support extension: v1/v2 compatibility, mixed records and invalid lengths", TestSupportPersistence);
+            Run("Support extension: rods retain ceiling contact on flat and sloped surfaces", TestAdjustableRods);
+            Run("Support extension: posts, feet and housings separate without changing geometry", TestAdjustableStands);
+            Run("XL / XXL: L geometry, screen sizes, anchors, slope, capacity and cost", TestScaledLargeBoards);
             Run("RT-02: Mod.cs has no inline instance initializers & GetUninitializedObject + OnDispose is NRE-safe", TestRt02ModUninitializedDispose);
             Run("RT-03: Zero Gameface multi-text-node JSX interpolations, notice grid & straight/road distance labels", TestRt03UiLayoutAndDistanceLabels);
             Run("RT-04: Street sign HDRP tint floor, perceptual light-on-dark alpha & readable default style", TestRt04StreetSignReadability);
@@ -137,6 +145,9 @@ namespace DynamicBoard.Tests
             Run("Dynamic queue: stable badge column and long route labels", TestQueueBadges);
             Run("Typography settings, font sources and visual keys", TestTypographySettings);
             Run("Typography and wide route rendering", TestBakeType);
+            Run("Clock: mixed saves, defaults, presets and incremental pixels", TestBoardClock);
+            Run("Alternating row colors: mixed saves, presets, cache keys", TestRowColorPersistence);
+            Run("Alternating row colors: list, cards, queue, portrait and modules", TestRowColorPixels);
             Run("DB-13: street target limit and straight-line labels", () => {
                 foreach (var d in new[] { 999.9f, 1000f, 1000.01f, 1001f, 1049f, 999f })
                 {
@@ -1421,6 +1432,223 @@ namespace DynamicBoard.Tests
             Assert(SignLogicHelpers.FormatElevationOffsetMeters(-0.05f) == "-0.05 m", "Expected '-0.05 m'");
         }
 
+        private static void TestScaledLargeBoards()
+        {
+            Assert((byte)BoardSize.Totem == 3 && (byte)BoardSize.XL == 4 && (byte)BoardSize.XXL == 5,
+                "Preserve serialized board size IDs");
+            foreach (BoardSize size in new[] { BoardSize.XL, BoardSize.XXL })
+            {
+                float width = size == BoardSize.XL ? 10f : 25f;
+                float scale = width / 3.6f;
+                var dims = MinimalistMeshBuilder.GetBoardDimensions(size);
+                Assert(Math.Abs(dims.x - width) < 1e-5f && Math.Abs(dims.y - width / 2) < 1e-5f, "Wrong screen dimensions");
+                Assert(SignLogicHelpers.GetBoardMaxRowSlots(size) == 6, "L row cap");
+                Assert(SignLogicHelpers.EstimateBakeTextureUnits(SignMode.TransitInfoBoard, 1, size, false) ==
+                    SignLogicHelpers.EstimateBakeTextureUnits(SignMode.TransitInfoBoard, 1, BoardSize.Large, false), "L bake cost");
+                foreach (var mount in new[] { MountType.WallMounted, MountType.Freestanding, MountType.Suspended })
+                foreach (var shape in new[] { PanelShape.Rectangle, PanelShape.RoundedRectangle })
+                foreach (bool framed in new[] { false, true })
+                foreach (var stand in new[] { StandStyle.Lightbox, StandStyle.UltraSlim })
+                {
+                    var basis = SignLogicHelpers.CreateBoardMeshKey(BoardSize.Large, mount, shape, framed, stand);
+                    var key = SignLogicHelpers.CreateBoardMeshKey(size, mount, shape, framed, stand);
+                    MinimalistMeshBuilder.BuildInfoBoardGeometryData(basis, out var baseFrame, out var baseFace, out var bc, out var bs);
+                    MinimalistMeshBuilder.BuildInfoBoardGeometryData(key, out var frame, out var face, out var c, out var s);
+                    Assert(!key.Equals(basis) && c.Equals(bc * scale) && s.Equals(bs * scale), "Scaled selection bounds");
+                    Assert(frame.Vertices.SequenceEqual(baseFrame.Vertices.Select(v => v * scale)) &&
+                           face.Vertices.SequenceEqual(baseFace.Vertices.Select(v => v * scale)), "Every vertex must match L times scale");
+                    float left = face.Vertices.Min(v => v.x), right = face.Vertices.Max(v => v.x);
+                    float top = face.Vertices.Max(v => v.y), bottom = face.Vertices.Min(v => v.y);
+                    Assert(Math.Abs(right-left-width) < 1e-5f && Math.Abs(top-bottom-width/2) < 1e-5f, "Face extent");
+                    Assert(Math.Abs((top+bottom)/2 - SignLogicHelpers.GetBoardScreenCenterY(size, mount)) < 1e-5f, "Center anchor");
+                    if (mount == MountType.Freestanding)
+                        Assert(Math.Abs(frame.Vertices.Min(v => v.y)) < 1e-5f, "Stand must start on ground");
+                    if (mount != MountType.Suspended) continue;
+                    Assert(Math.Abs(frame.Vertices.Max(v => v.y) - MinimalistMeshBuilder.GetSuspendedCeilingOffset(size, framed)) < 1e-5f,
+                        "Flat ceiling contact");
+                    var normal = new Vector3(.4f, -1f, .2f).normalized;
+                    var slope = MinimalistMeshBuilder.ComputeSuspendedDimensions(size, framed, true, normal, .4f, .2f);
+                    var original = MinimalistMeshBuilder.ComputeSuspendedDimensions(BoardSize.Large, framed, true, normal, .4f, .2f);
+                    Assert(slope.IsSloped && Math.Abs(slope.CeilingToCenter - original.CeilingToCenter * scale) < 1e-5f &&
+                        slope.LeftFlangeTopCenter.Equals(original.LeftFlangeTopCenter * scale) &&
+                        slope.RightFlangeTopCenter.Equals(original.RightFlangeTopCenter * scale), "Sloped ceiling contact");
+                }
+            }
+        }
+
+        // Exercise the production serializer without starting the Unity entity world.
+        // Record overloaded writes in order and replay them as typed out parameters.
+        private sealed class SignStream : RealProxy
+        {
+            private readonly Queue<object> fields;
+            public SignStream(Type contract, Queue<object> values) : base(contract) { fields = values; }
+
+            public override IMessage Invoke(IMessage message)
+            {
+                var call = (IMethodCallMessage)message;
+                if (call.ArgCount == 1 && call.MethodName == "Write")
+                {
+                    fields.Enqueue(call.Args[0]);
+                    return new ReturnMessage(null, null, 0, call.LogicalCallContext, call);
+                }
+                if (call.ArgCount == 1 && call.MethodName == "Read")
+                    return new ReturnMessage(null, new[] { fields.Dequeue() }, 1, call.LogicalCallContext, call);
+                throw new NotSupportedException(call.MethodName);
+            }
+        }
+
+        private static void TestSupportPersistence()
+        {
+            var building = new Unity.Entities.Entity { Index = 12, Version = 4 };
+            var road = new Unity.Entities.Entity { Index = 7, Version = 1 };
+            object[] legacy = { 1, (byte)SignMode.TransitInfoBoard, (byte)BoardSize.Totem,
+                (byte)MountType.Suspended, .03f, 1.25f, 21f, new float3(0, 0, 1), building };
+            var fields = new Queue<object>(legacy);
+            var writer = (IWriter)new SignStream(typeof(IWriter), fields).GetTransparentProxy();
+            var reader = (IReader)new SignStream(typeof(IReader), fields).GetTransparentProxy();
+            var sign = DynamicSignData.CreateStreetDefault();
+            sign.SupportExtension = 3f;
+            sign.Deserialize(reader);
+            Assert(fields.Count == 0 && sign.SupportExtension == 0f && sign.Mount == MountType.Freestanding &&
+                sign.RoadEdge == Unity.Entities.Entity.Null && sign.RoadCurvePosition == .5f &&
+                sign.AttachedBuilding == building, "v1 must default supports and retain totem migration");
+
+            sign = DynamicSignData.CreateInfoBoardDefault(BoardSize.XXL, MountType.Suspended);
+            sign.RoadEdge = road;
+            sign.RoadCurvePosition = .25f;
+            sign.ElevationOffset = -12f;
+            sign.Serialize(writer);
+            Assert(fields.Count == 11 && (int)fields.Peek() == 2, "Default support must retain v2 layout");
+            sign.SupportExtension = 4.5f;
+            sign.Serialize(writer);
+            sign.SupportExtension = -.2f;
+            sign.Serialize(writer);
+            DynamicSignData.CreateStreetDefault().Serialize(writer);
+            sign.Deserialize(reader);
+            Assert(sign.SupportExtension == 0f && sign.RoadEdge == road && sign.RoadCurvePosition == .25f &&
+                sign.Size == BoardSize.XXL && sign.ElevationOffset == -12f && (int)fields.Peek() == 3,
+                "v2 must not consume a field belonging to the next sign");
+            sign.Deserialize(reader);
+            Assert(sign.SupportExtension == 4.5f && sign.Mount == MountType.Suspended &&
+                sign.ElevationOffset == -12f && sign.RoadEdge == road, "v3 support and offsets are independent");
+            sign.Deserialize(reader);
+            Assert(sign.SupportExtension == -.2f, "Shortening must round trip");
+            sign.Deserialize(reader);
+            Assert(fields.Count == 0 && sign.SupportExtension == 0f && sign.Mode == SignMode.StreetFingerpost,
+                "A v2 street sign must remain aligned after v3 boards");
+
+            foreach (float value in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, -999f, 999f })
+            {
+                sign = DynamicSignData.CreateInfoBoardDefault(BoardSize.XL, MountType.Freestanding);
+                sign.SupportExtension = value;
+                sign.Serialize(writer);
+                var payload = fields.ToArray();
+                float expected = !math.isfinite(value) ? 0f : value < 0 ? -8f : 50f;
+                Assert(expected == 0f ? (int)payload[0] == 2 && fields.Count == 11 :
+                    (int)payload[0] == 3 && (float)payload[11] == expected, "Validate extension before writing");
+                fields.Clear();
+                fields.Enqueue(3);
+                foreach (var field in payload.Skip(1).Take(10)) fields.Enqueue(field);
+                fields.Enqueue(value);
+                sign.Deserialize(reader);
+                Assert(fields.Count == 0 && sign.SupportExtension == expected, "Validate malformed v3 extension");
+            }
+        }
+
+        private static void TestAdjustableRods()
+        {
+            const float tolerance = .00002f;
+            foreach (BoardSize size in new[] { BoardSize.Small, BoardSize.Medium, BoardSize.Large, BoardSize.XL, BoardSize.XXL })
+            foreach (bool framed in new[] { false, true })
+            foreach (bool sloped in new[] { false, true })
+            {
+                float sx = sloped ? .4f : 0f, sz = sloped ? .2f : 0f;
+                var normal = new Vector3(sx, -1f, sz).normalized;
+                var original = MinimalistMeshBuilder.ComputeSuspendedDimensions(size, framed, sloped, normal, sx, sz);
+                if (!sloped)
+                {
+                    float min = MinimalistMeshBuilder.MinSupportExtension(SignMode.TransitInfoBoard, size,
+                        MountType.Suspended, framed, Quaternion.identity, Vector3.down);
+                    Assert(min < 0f && min == original.MinimumExtension, "Flat ceiling permits limited shortening");
+                }
+                foreach (float delta in new[] { -100f, -.1f, 5.75f, 100f })
+                {
+                    float applied = Math.Max(original.MinimumExtension, Math.Min(50f, delta));
+                    var adjusted = MinimalistMeshBuilder.ComputeSuspendedDimensions(size, framed, sloped, normal, sx, sz, delta);
+                    Assert(adjusted.TopOfBoxY == original.TopOfBoxY && adjusted.MinimumExtension == original.MinimumExtension &&
+                        Math.Abs(adjusted.CeilingToCenter - original.CeilingToCenter - applied) < tolerance,
+                        "Support extension must be in metres and leave housing unchanged");
+                    Assert(Math.Abs(adjusted.LeftRodHeight - original.LeftRodHeight - applied) < tolerance &&
+                        Math.Abs(adjusted.RightRodHeight - original.RightRodHeight - applied) < tolerance &&
+                        Math.Min(adjusted.LeftRodHeight, adjusted.RightRodHeight) >= .08f * SignLogicHelpers.BoardScale(size) - tolerance,
+                        "Both rods change equally and remain above minimum length");
+                    foreach (var flange in new[] { adjusted.LeftFlangeTopCenter, adjusted.RightFlangeTopCenter })
+                        Assert(Math.Abs(flange.y - applied - original.CeilingToCenter - sx * flange.x - sz * flange.z) < tolerance,
+                            "After the housing moves down, each flange must stay on the original plane");
+                }
+            }
+        }
+
+        private static void TestAdjustableStands()
+        {
+            foreach (BoardSize size in Enum.GetValues(typeof(BoardSize)))
+            foreach (var style in new[] { StandStyle.UltraSlim, StandStyle.Lightbox })
+            {
+                var key = SignLogicHelpers.CreateBoardMeshKey(size, MountType.Freestanding, PanelShape.Rectangle, true, style);
+                var posts = new RawMeshData();
+                var foot = new RawMeshData();
+                MinimalistMeshBuilder.BuildInfoBoardGeometryData(key, false, out var housing, out var screen, out var c, out var b, posts, foot);
+                MinimalistMeshBuilder.BuildInfoBoardGeometryData(key, out var combined, out var baseline, out var oldC, out var oldB);
+                var parts = housing.Vertices.Concat(posts.Vertices).Concat(foot.Vertices);
+                Assert(c.Equals(oldC) && b.Equals(oldB) && screen.Vertices.SequenceEqual(baseline.Vertices) &&
+                    parts.OrderBy(v => v.x).ThenBy(v => v.y).ThenBy(v => v.z)
+                        .SequenceEqual(combined.Vertices.OrderBy(v => v.x).ThenBy(v => v.y).ThenBy(v => v.z)),
+                    "Separating the supports must preserve all frame vertices, screen and picking bounds");
+                bool plinth = size == BoardSize.Totem && style == StandStyle.Lightbox;
+                Assert((foot.Vertices.Count == 0) == plinth && (plinth || Math.Abs(foot.Vertices.Min(v => v.y)) < .00001f),
+                    "Only a solid plinth can omit the separate foot");
+                float top = posts.Vertices.Max(v => v.y), bottom = posts.Vertices.Min(v => v.y);
+                float min = MinimalistMeshBuilder.MinSupportExtension(SignMode.TransitInfoBoard, size,
+                    MountType.Freestanding, true, Quaternion.identity, Vector3.up);
+                Assert(top - bottom + min > 0f && top >= housing.Vertices.Min(v => v.y) - .00001f &&
+                    (plinth ? bottom == 0f : bottom <= foot.Vertices.Max(v => v.y) + .00001f),
+                    "Posts must touch the housing and foot, even at minimum allowed height");
+            }
+        }
+
+        private static void TestStationSection()
+        {
+            float3 a = new float3(0, -20, 0), b = new float3(10, -18, 0);
+            float3 ray = new float3(5, 1, 3);
+            Assert(SignLogicHelpers.TryStationSection(ray, -math.up(), a, b, 3, out float d, out float t, out float3 hit)
+                && d == 20 && t == .5f && hit.y == -19, "Project onto actual grade and include edge");
+            Assert(!SignLogicHelpers.TryStationSection(ray, -math.up(), a, b, 2, out _, out _, out _), "Outside width");
+            Assert(!SignLogicHelpers.TryStationSection(ray, math.up(), a, b, 3, out _, out _, out _), "Behind camera");
+            Assert(!SignLogicHelpers.TryStationSection(ray, -math.up(), b, b, 3, out _, out _, out _), "Zero length");
+            Assert(!SignLogicHelpers.TryStationSection(new float3(11, 1, 0), -math.up(), a, b, 3,
+                out _, out _, out _), "Beyond station end");
+        }
+
+        private static void TestUndergroundElevation()
+        {
+            float offset = 0f, y = 120f;
+            for (int i = 0; i < 250; i++)
+                SignLogicHelpers.NudgeElevation(ref offset, ref y, -0.2f);
+            Assert(offset == -50f && Math.Abs(y - 70f) < .001f, "250 PageDown steps must reach −50 m relative to the surface");
+            SignLogicHelpers.NudgeElevation(ref offset, ref y, -5f);
+            Assert(offset == -50f && Math.Abs(y - 70f) < .001f, "No position drift at the lower limit");
+            offset = -49.95f;
+            y = -64.95f;
+            SignLogicHelpers.NudgeElevation(ref offset, ref y, -5f);
+            Assert(offset == -50f && Math.Abs(y + 65f) < .001f, "Only the remaining 5 cm may move on an underground surface");
+            SignLogicHelpers.NudgeElevation(ref offset, ref y, .05f);
+            Assert(offset == -49.95f && Math.Abs(y + 64.95f) < .001f, "Fine upward step from minimum");
+            Assert(SignLogicHelpers.AdjustElevationOffset(-5f, -5f) == -10f, "Pass the old minimum");
+            Assert(SignLogicHelpers.AdjustElevationOffset(24f, 5f) == 25f, "Keep upper limit");
+            Assert(SignLogicHelpers.AdjustElevationOffset(-55f, -5f) == -55f &&
+                SignLogicHelpers.AdjustElevationOffset(-55f, .2f) == -54.8f, "Legacy offsets must not jump");
+        }
+
         private static void TestRt02ModUninitializedDispose()
         {
             string modCsPath = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "DynamicBoard", "Mod.cs"));
@@ -1986,7 +2214,7 @@ namespace DynamicBoard.Tests
                 "SignRenderSystem.OnDestroy must dispose and clear both fingerpost and board mesh caches");
 
             string styleSrc = File.ReadAllText(Path.GetFullPath(Path.Combine(sysDir, "..", "Components", "SignStyleData.cs")), Encoding.UTF8);
-            Assert(styleSrc.Contains("kCurrentVersion = 7") && styleSrc.Contains("if (version >= 7)") && styleSrc.Contains("if (version >= 6)") && styleSrc.Contains("if (version >= 5)") && styleSrc.Contains("if (version >= 4)"),
+            Assert(styleSrc.Contains("kCurrentVersion = 9") && styleSrc.Contains("if (version >= 9)") && styleSrc.Contains("if (version >= 8)") && styleSrc.Contains("if (version >= 7)") && styleSrc.Contains("if (version >= 6)") && styleSrc.Contains("if (version >= 5)") && styleSrc.Contains("if (version >= 4)"),
                 "SignStyleData must serialize v4 appearance fields while preserving backward compatibility for v1/v2/v3 saves");
         }
 
@@ -2568,7 +2796,7 @@ namespace DynamicBoard.Tests
                 ".tileFace must NOT override inline preset preview text color");
 
             string previewSrc = File.ReadAllText(Path.Combine(projDir, "UI", "src", "mods", "DockPreview.tsx"), Encoding.UTF8);
-            Assert(previewSrc.Contains("className={s.previewLine} style={{color:rowInk(sign,r)}}") && previewSrc.Contains("if(sign.layoutPreset!==4) return sign.primaryColor;"),
+            Assert(previewSrc.Contains("className={s.previewLine} style={{color,backgroundColor}}") && previewSrc.Contains("rowPaint(sign,r,i,visible.length)") && previewSrc.Contains("readable(sign.primaryColor,bg) : sign.primaryColor"),
                 "DockPreview .previewLine button must explicitly bind status ink with sign.primaryColor fallback so both dark and light previews stay readable");
 
             string transitSrc = File.ReadAllText(Path.Combine(projDir, "Systems", "TransitInfoLogicSystem.cs"), Encoding.UTF8);
@@ -3727,7 +3955,8 @@ namespace DynamicBoard.Tests
                 "UpdateMoveSelectedSign must pass moveStyle.ShowFrame into ComputeInfoBoardPlacement");
             Assert(toolSrc.Contains("float ceilingToCenter = MinimalistMeshBuilder.GetSuspendedCeilingOffset(size, showFrame);") &&
                    toolSrc.Contains("pos.y = hit.m_HitPosition.y - ceilingToCenter + PreviewElevationOffset;") &&
-                   toolSrc.Contains("pos.y += 3.20f + PreviewElevationOffset;"),
+                   toolSrc.Contains("float height = 3.20f * SignLogicHelpers.BoardScale(size);") &&
+                   toolSrc.Contains("pos.y += height + PreviewElevationOffset;"),
                 "ComputeInfoBoardPlacement must use GetSuspendedCeilingOffset for direct ceiling snap while preserving 3.20m fallback and manual elevation offset");
         }
 

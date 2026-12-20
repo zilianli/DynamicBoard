@@ -23,6 +23,7 @@
   <ItemGroup>
     <!-- Compile the exact production C# files under test directly so tests verify real mod code -->
     <Compile Include="..\DynamicBoard\Components\SignEnums.cs" Link="Prod\SignEnums.cs" />
+    <Compile Include="..\DynamicBoard\Components\DynamicSignData.cs" Link="Prod\DynamicSignData.cs" />
     <Compile Include="..\DynamicBoard\Components\SignStyleData.cs" Link="Prod\SignStyleData.cs" />
     <Compile Include="..\DynamicBoard\Core\SignLogicHelpers.cs" Link="Prod\SignLogicHelpers.cs" />
     <Compile Include="..\DynamicBoard\Rendering\ModDataPaths.cs" Link="Prod\ModDataPaths.cs" />

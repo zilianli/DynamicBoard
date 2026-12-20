@@ -29,7 +29,7 @@ if ($moduleId -cne 'DynamicBoard' -or $xml.Publish.DisplayName.Value -cne 'Dynam
     throw 'Unexpected module ID or public display name'
 }
 $shots = @($xml.Publish.Screenshot | ForEach-Object { $_.Value })
-if (($shots -join ',') -cne 'Properties/station.png,Properties/layout.png,Properties/palette.png,Properties/resources.png') {
+if (($shots -join ',') -cne 'Properties/station.png,Properties/layout.png,Properties/palette.png,Properties/resources.png,Properties/clock-en.png,Properties/frame-en.png') {
     throw 'Unexpected screenshot list'
 }
 foreach ($shot in $shots) {

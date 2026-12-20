@@ -7,7 +7,7 @@ namespace DynamicBoard.Components
 {
     public struct SignStyleData : IComponentData, IQueryTypeParameter, ISerializable
     {
-        private const int kCurrentVersion = 7;
+        private const int kCurrentVersion = 9;
 
         // v1 fields
         public FixedString64Bytes FontName;
@@ -61,6 +61,36 @@ namespace DynamicBoard.Components
         public byte TextScale; // percent, 0 preserves legacy layout (100%)
         public byte TextAlign; // auto, left, center, right
         public byte TextFlags; // bit 0 bold, bit 1 italic
+
+        // v8. An unset swatch (alpha zero) follows the current board background.
+
+        // 0 off, 1 adaptive, 2 time, 3 date, 4 date + time. Zero position docks to the header.
+        public int ClockOptions;
+        public Color32 ClockColor;
+        public int ClockMode => ClockOptions & 7;
+        public int ClockSize => (ClockOptions >> 3) & 63;
+        public int ClockAlign => (ClockOptions >> 9) & 3;
+        public int ClockX => (ClockOptions >> 11) & 127;
+        public int ClockY => (ClockOptions >> 18) & 127;
+        public bool ClockFloating => ClockY > 0;
+        public void SetClock(int raw)
+        {
+            ClockOptions = raw;
+            if (raw < 0 || raw >> 25 != 0 || ClockMode > 4 || ClockAlign > 2 || ClockX > 100 ||
+                ClockY > 101 || ClockSize < 12 || ClockSize > 60 || ClockMode == 0) ClockOptions = 0;
+        }
+        public byte AlternateRows;
+        public Color32 OddRowColor, EvenRowColor;
+        public Color32 RowBackground(int slot)
+        {
+            var bg = BackgroundColor;
+            if ((slot & 1) == 0)
+                return OddRowColor.a != 0 ? OddRowColor : new Color32(bg.r, bg.g, bg.b, 255);
+            if (EvenRowColor.a != 0) return EvenRowColor;
+            int tint = Core.SignLogicHelpers.ComputeRelativeLuminance(bg) < .18f ? 255 : 0;
+            return new Color32((byte)((7 * bg.r + tint) / 8), (byte)((7 * bg.g + tint) / 8),
+                (byte)((7 * bg.b + tint) / 8), 255);
+        }
         public int EffectiveTextScale => TextScale == 0 ? 100 : Mathf.Clamp((int)TextScale, 70, 150);
         public int TypographyKey => EffectiveTextScale | (TextAlign << 8) | (TextFlags << 16);
 
@@ -73,7 +103,9 @@ namespace DynamicBoard.Components
 
         public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
         {
-            writer.Write(kCurrentVersion);
+            bool rowSettings = AlternateRows != 0 || OddRowColor.a != 0 || EvenRowColor.a != 0;
+            bool clock = ClockOptions != 0 || ClockColor.a != 0;
+            writer.Write(clock ? kCurrentVersion : rowSettings ? 8 : 7);
             writer.Write(FontName.ToString());
             writer.Write((byte)BackgroundMode);
             writer.Write((byte)PngFitMode);
@@ -121,6 +153,13 @@ namespace DynamicBoard.Components
             writer.Write(TextScale);
             writer.Write(TextAlign);
             writer.Write(TextFlags);
+            if (rowSettings || clock)
+            {
+                writer.Write(AlternateRows);
+                writer.Write(OddRowColor);
+                writer.Write(EvenRowColor);
+            }
+            if (clock) { writer.Write(ClockOptions); writer.Write(ClockColor); }
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
@@ -261,6 +300,17 @@ namespace DynamicBoard.Components
                 reader.Read(out byte rawFlags);
                 SetTypography(rawScale, rawAlign, rawFlags);
             }
+            AlternateRows = 0;
+            OddRowColor = EvenRowColor = default;
+            if (version >= 8)
+            {
+                reader.Read(out byte enabled);
+                AlternateRows = enabled == 1 ? (byte)1 : (byte)0;
+                reader.Read(out OddRowColor);
+                reader.Read(out EvenRowColor);
+            }
+            ClockOptions = 0; ClockColor = default;
+            if (version >= 9) { reader.Read(out int rawClock); SetClock(rawClock); reader.Read(out ClockColor); }
         }
 
         public static SignStyleData CreateStreetMinimalistDefault()

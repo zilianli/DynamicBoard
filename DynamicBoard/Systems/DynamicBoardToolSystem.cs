@@ -31,7 +31,8 @@ namespace DynamicBoard.Systems
         PlaceInfoBoard = 2,
         PickTargetBuilding = 3,
         PickTransitTarget = 4,
-        MoveSelectedSign = 5
+        MoveSelectedSign = 5,
+        FinePosition = 6
     }
 
     /// <summary>
@@ -52,6 +53,9 @@ namespace DynamicBoard.Systems
         private OverlayRenderSystem m_EditOverlay;
         private TerrainSystem m_TerrainSystem;
         private EntityQuery m_AllSignsQuery;
+        private EntityQuery m_StationTracks;
+        private readonly List<Entity> m_BuriedTracks = new List<Entity>();
+        private float m_NextTrackScan;
 
         private readonly List<Entity> m_NearbyStopsScratch = new List<Entity>();
         private float3 m_LastStableWallNormal = new float3(0f, 0f, 1f);
@@ -78,6 +82,19 @@ namespace DynamicBoard.Systems
         public bool SnapToRoadEdge { get; set; } = true;
         public bool AllowAnarchyInterior { get; set; } = false;
         public float PreviewElevationOffset { get; set; } = 0f;
+        public override bool allowUnderground => true;
+
+        public override void SetUnderground(bool underground)
+        {
+            if (requireUnderground == underground) return;
+            requireUnderground = underground;
+            if (m_RenderSystem != null) m_RenderSystem.UndergroundEditing = underground;
+            m_NextTrackScan = 0f;
+            m_HasStableWallNormal = false;
+            m_NextPreviewTransitScanTime = 0f;
+            m_RenderSystem?.SetPreviewState(default);
+            OnStateChanged?.Invoke();
+        }
         public float PreviewNormalOffset { get; set; } = 0.03f;
         public float PreviewYawDegrees { get; set; } = 0f;
         private float m_WallRelativeYawDegrees = 0f;
@@ -109,6 +126,9 @@ namespace DynamicBoard.Systems
                 ComponentType.ReadOnly<DynamicSignData>(),
                 ComponentType.ReadOnly<Game.Objects.Transform>(),
                 ComponentType.Exclude<Deleted>());
+            m_StationTracks = GetEntityQuery(ComponentType.ReadOnly<Game.Net.SubwayTrack>(),
+                ComponentType.ReadOnly<Game.Net.Curve>(), ComponentType.ReadOnly<Owner>(),
+                ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
 
             // RT-01: Tool-private event-driven PageUp/PageDown actions (NOT registered in ModSetting/CS2 InputManager -> zero conflicts!)
             // Captures rapid/synthetic SendInput taps reliably without missing between-frame presses.
@@ -120,6 +140,7 @@ namespace DynamicBoard.Systems
 
         protected override void OnDestroy()
         {
+            m_AxisButton?.Dispose();
             if (m_LocalPageUpAction != null)
             {
                 m_LocalPageUpAction.performed -= OnLocalPageUpPerformed;
@@ -178,8 +199,11 @@ namespace DynamicBoard.Systems
             m_PendingPageDir = 0;
             m_PendingPageShift = false;
             SetToolAdjustmentActionsEnabled(false);
+            ClearPositionDraft();
             SyncToolActions(false);
             IsUiTextInputFocused = false;
+            requireUnderground = false;
+            if (m_RenderSystem != null) m_RenderSystem.UndergroundEditing = false;
             base.OnStopRunning();
             m_RenderSystem?.SetPreviewState(default);
             m_RenderSystem?.SetHighlightedEntity(Entity.Null);
@@ -228,6 +252,9 @@ namespace DynamicBoard.Systems
 
         public void ClearTransientStateForUnload()
         {
+            ClearPositionDraft();
+            requireUnderground = false;
+            if (m_RenderSystem != null) m_RenderSystem.UndergroundEditing = false;
             SelectedSign = Entity.Null;
             IsUiTextInputFocused = false;
             m_LastElevationHandledFrame = -1;
@@ -245,6 +272,9 @@ namespace DynamicBoard.Systems
 
         public void ActivateTool(DynamicBoardToolMode mode)
         {
+            if (mode == DynamicBoardToolMode.FinePosition) return;
+            ClearPositionDraft();
+            m_RenderSystem?.SetPreviewState(default);
             ActiveMode = mode;
             if (mode == DynamicBoardToolMode.PlaceStreetFingerpost || mode == DynamicBoardToolMode.PlaceInfoBoard)
             {
@@ -275,6 +305,7 @@ namespace DynamicBoard.Systems
 
         public void SetMode(DynamicBoardToolMode mode)
         {
+            if (mode != DynamicBoardToolMode.FinePosition) ClearPositionDraft();
             ActiveMode = mode;
             if (mode == DynamicBoardToolMode.PlaceStreetFingerpost || mode == DynamicBoardToolMode.PlaceInfoBoard)
             {
@@ -352,7 +383,8 @@ namespace DynamicBoard.Systems
                 return;
 
             var data = EntityManager.GetComponentData<DynamicSignData>(SelectedSign);
-            PreviewElevationOffset = data.ElevationOffset;
+            PreviewElevationOffset = SignLogicHelpers.AdjustElevationOffset(data.ElevationOffset,
+                data.Mount == MountType.Suspended ? data.SupportExtension : -data.SupportExtension);
             PreviewNormalOffset = data.NormalOffset;
 
             // DB-11: Restore wall-relative vs road-relative vs world yaw cleanly without clobbering other modes!
@@ -402,6 +434,7 @@ namespace DynamicBoard.Systems
 
         public void HandleElevationKey(float baseDelta, bool allowShiftFineScale = true)
         {
+            if (ActiveMode == DynamicBoardToolMode.FinePosition) return;
             // RT-01: Guard against inactive tool, text input focus, and same-frame double-trigger
             if (m_ToolSystem == null || m_ToolSystem.activeTool != this || !m_HasFocus || IsTextInputActive())
                 return;
@@ -419,8 +452,7 @@ namespace DynamicBoard.Systems
             {
                 var data = EntityManager.GetComponentData<DynamicSignData>(SelectedSign);
                 var tf = EntityManager.GetComponentData<Game.Objects.Transform>(SelectedSign);
-                data.ElevationOffset += delta;
-                tf.m_Position.y += delta;
+                SignLogicHelpers.NudgeElevation(ref data.ElevationOffset, ref tf.m_Position.y, delta);
                 EntityManager.SetComponentData(SelectedSign, data);
                 EntityManager.SetComponentData(SelectedSign, tf);
                 StatusHint = $"已调整高度偏移：{SignLogicHelpers.FormatElevationOffsetMeters(data.ElevationOffset)}";
@@ -434,6 +466,7 @@ namespace DynamicBoard.Systems
 
         public void HandleRotateKey(float baseDeltaDeg, bool allowShiftFineScale = true)
         {
+            if (ActiveMode == DynamicBoardToolMode.FinePosition) return;
             if (m_ToolSystem == null || m_ToolSystem.activeTool != this || !m_HasFocus || IsTextInputActive())
                 return;
 
@@ -519,7 +552,7 @@ namespace DynamicBoard.Systems
 
         public void AdjustPreviewElevation(float deltaMeters)
         {
-            PreviewElevationOffset = Mathf.Clamp(PreviewElevationOffset + deltaMeters, -5f, 25f);
+            PreviewElevationOffset = SignLogicHelpers.AdjustElevationOffset(PreviewElevationOffset, deltaMeters);
             OnStateChanged?.Invoke();
         }
 
@@ -613,14 +646,16 @@ namespace DynamicBoard.Systems
 
                 case DynamicBoardToolMode.PickTargetBuilding:
                     m_ToolRaycastSystem.typeMask = TypeMask.StaticObjects;
-                    m_ToolRaycastSystem.collisionMask = CollisionMask.OnGround | CollisionMask.Overground;
+                    m_ToolRaycastSystem.collisionMask = requireUnderground ? CollisionMask.Underground
+                        : CollisionMask.OnGround | CollisionMask.Overground;
                     m_ToolRaycastSystem.raycastFlags = RaycastFlags.SubBuildings | RaycastFlags.UpgradeIsMain;
                     break;
 
                 case DynamicBoardToolMode.PickTransitTarget:
                     m_ToolRaycastSystem.typeMask = TypeMask.StaticObjects | TypeMask.Net;
                     m_ToolRaycastSystem.netLayerMask = Layer.Road | Layer.PublicTransportRoad | Layer.TramTrack | Layer.TrainTrack | Layer.SubwayTrack;
-                    m_ToolRaycastSystem.collisionMask = CollisionMask.OnGround | CollisionMask.Overground | CollisionMask.Underground;
+                    m_ToolRaycastSystem.collisionMask = requireUnderground ? CollisionMask.Underground
+                        : CollisionMask.OnGround | CollisionMask.Overground | CollisionMask.Underground;
                     m_ToolRaycastSystem.raycastFlags = RaycastFlags.SubElements | RaycastFlags.SubBuildings | RaycastFlags.Markers;
                     break;
 
@@ -637,6 +672,11 @@ namespace DynamicBoard.Systems
 
             bool worldInputAllowed = IsWorldInputAllowed();
             SyncToolActions(worldInputAllowed);
+            if (ActiveMode == DynamicBoardToolMode.FinePosition)
+            {
+                UpdatePositionDraft(worldInputAllowed);
+                return inputDeps;
+            }
             HandleShiftScrollRotation(worldInputAllowed);
             HandleDirectPageUpDown();
 
@@ -693,8 +733,26 @@ namespace DynamicBoard.Systems
             return inputDeps;
         }
 
+        private void ConfigureUndergroundPlacementRaycast(bool includeNetworks, bool includeRail = false)
+        {
+            // Exclude terrain and surface lots so they cannot intercept a station wall hit.
+            m_ToolRaycastSystem.typeMask = includeNetworks
+                ? TypeMask.StaticObjects | TypeMask.Net : TypeMask.StaticObjects;
+            m_ToolRaycastSystem.netLayerMask = Layer.Road | Layer.Pathway | Layer.PublicTransportRoad;
+            if (includeRail) m_ToolRaycastSystem.netLayerMask |= Layer.SubwayTrack | Layer.TrainTrack;
+            m_ToolRaycastSystem.collisionMask = CollisionMask.Underground;
+            m_ToolRaycastSystem.raycastFlags = RaycastFlags.SubElements | RaycastFlags.SubBuildings;
+            if (AllowAnarchyInterior)
+                m_ToolRaycastSystem.raycastFlags |= RaycastFlags.NoMainElements;
+        }
+
         private void ConfigureStreetFingerpostRaycast()
         {
+            if (requireUnderground)
+            {
+                ConfigureUndergroundPlacementRaycast(SnapToRoadEdge);
+                return;
+            }
             if (AllowAnarchyInterior)
             {
                 m_ToolRaycastSystem.typeMask = SnapToRoadEdge
@@ -718,6 +776,11 @@ namespace DynamicBoard.Systems
 
         private void ConfigureInfoBoardRaycast(BoardSize size, MountType mount)
         {
+            if (requireUnderground)
+            {
+                ConfigureUndergroundPlacementRaycast(true, includeRail: true);
+                return;
+            }
             MountType actualMount = SignLogicHelpers.NormalizeMountForSize(size, mount);
             bool wantGroundOrSuspended = actualMount == MountType.Freestanding || actualMount == MountType.Suspended;
 
@@ -848,8 +911,7 @@ namespace DynamicBoard.Systems
                 IsValid = true
             });
 
-            string elevTag = $"高程 {SignLogicHelpers.FormatElevationOffsetMeters(PreviewElevationOffset)}";
-            StatusHint = $"{snapDetail} · {elevTag} · 左键放置街牌 (Shift+滚轮旋转 · PgUp/PgDn调高)";
+            StatusHint = snapDetail;
 
             if (leftClicked)
             {
@@ -877,7 +939,10 @@ namespace DynamicBoard.Systems
             snapDetail = "地面吸附";
 
             if (!GetRaycastResult(out Entity hitEntity, out RaycastHit hit))
+            {
+                if (requireUnderground) StatusHint = "请指向地下设施表面，或关闭地下视图后向下调整高度";
                 return false;
+            }
 
             pos = hit.m_HitPosition;
             float3 rawNormal = math.lengthsq(hit.m_HitDirection) > 0.0001f
@@ -921,7 +986,7 @@ namespace DynamicBoard.Systems
                 if (rawNormal.y < 0.65f)
                 {
                     pos.y = SampleSafeFloorHeight(pos, hitBuilding);
-                    snapDetail = "已自动落回地面（避开竖直墙面）";
+                    snapDetail = requireUnderground ? "地下设施表面" : "已自动落回地面（避开竖直墙面）";
                 }
                 else if (hitBuilding != Entity.Null)
                 {
@@ -992,16 +1057,15 @@ namespace DynamicBoard.Systems
             string wallOcclusionHint = (AllowAnarchyInterior && actualMount == MountType.WallMounted)
                 ? " · 若牌面被墙遮挡，请关闭室内穿透"
                 : "";
-            string elevTag = $"高程 {SignLogicHelpers.FormatElevationOffsetMeters(PreviewElevationOffset)}";
             StatusHint = m_LastPreviewHasNearbyTransit
-                ? $"{interiorTag}{snapDetail}{wallOcclusionHint} · {elevTag} · 附近 {m_LastPreviewNearbyCount} 站台 · 左键放置"
-                : $"{interiorTag}{snapDetail}{wallOcclusionHint} · {elevTag} · 左键放置后可手动选站";
+                ? $"{interiorTag}{snapDetail}{wallOcclusionHint} · 附近 {m_LastPreviewNearbyCount} 个站台"
+                : $"{interiorTag}{snapDetail}{wallOcclusionHint} · 放置后可手动选站";
 
             if (leftClicked)
             {
                 Entity attachedStation = m_TransitInfoSystem.ResolveStationRoot(attachedBuilding);
                 Entity board = SpawnTransitInfoBoard(pos, rot, normal, attachedBuilding, attachedStation, actualMount, searchRadius);
-                Mod.log.Info($"Placed TransitInfoBoard entity #{board.Index} at {pos} (size={PlacementBoardSize}, mount={actualMount}, attachedStation={attachedStation.Index})");
+                Mod.log.Info($"Placed TransitInfoBoard entity #{board.Index} at {pos} (size={PlacementBoardSize}, mount={actualMount}, attachedStation={attachedStation.Index}, underground={requireUnderground}, snap={snapDetail})");
                 SelectSign(board);
                 SetMode(DynamicBoardToolMode.SelectAndEdit);
                 StatusHint = attachedStation != Entity.Null
@@ -1049,8 +1113,7 @@ namespace DynamicBoard.Systems
                     IsValid = true
                 });
 
-                string elevTag = $"高程 {SignLogicHelpers.FormatElevationOffsetMeters(PreviewElevationOffset)}";
-                StatusHint = $"移动街牌 ({snapDetail} · {elevTag}) · 左键确认 · 右键取消";
+                StatusHint = snapDetail;
 
                 if (leftClicked)
                 {
@@ -1059,11 +1122,8 @@ namespace DynamicBoard.Systems
                     data.ManualYaw = actualMount == MountType.RoadEdge ? m_RoadRelativeYawDegrees : PreviewYawDegrees;
                     data.RoadEdge = snappedRoadEdge;
                     data.RoadCurvePosition = snappedCurveT;
-                    EntityManager.SetComponentData(SelectedSign, data);
-                    EntityManager.SetComponentData(SelectedSign, new Game.Objects.Transform { m_Position = pos, m_Rotation = rot });
-                    m_StreetSignSystem.ForceRefreshSign(SelectedSign);
-                    SetMode(DynamicBoardToolMode.SelectAndEdit);
-                    StatusHint = "街牌已移动至新位置并重算道路拓扑指向！";
+                    data.SupportExtension = 0f;
+                    BeginPositionDraft(data, pos, rot);
                 }
             }
             else
@@ -1097,8 +1157,7 @@ namespace DynamicBoard.Systems
                 string wallOcclusionHint = (AllowAnarchyInterior && actualMount == MountType.WallMounted)
                     ? " · 若牌面被墙遮挡，请关闭室内穿透"
                     : "";
-                string elevTag = $"高程 {SignLogicHelpers.FormatElevationOffsetMeters(PreviewElevationOffset)}";
-                StatusHint = $"移动信息板 ({wallInteriorTag}{snapDetail}{wallOcclusionHint} · {elevTag}) · 左键确认 · 右键取消";
+                StatusHint = $"{wallInteriorTag}{snapDetail}{wallOcclusionHint}";
 
                 if (leftClicked)
                 {
@@ -1108,13 +1167,68 @@ namespace DynamicBoard.Systems
                     data.ManualYaw = actualMount == MountType.WallMounted ? m_WallRelativeYawDegrees : PreviewYawDegrees;
                     data.SurfaceNormal = normal;
                     data.AttachedBuilding = attachedBuilding;
-                    EntityManager.SetComponentData(SelectedSign, data);
-                    EntityManager.SetComponentData(SelectedSign, new Game.Objects.Transform { m_Position = pos, m_Rotation = rot });
-                    m_TransitInfoSystem.ForceRefreshBoard(SelectedSign, refreshCandidatesNow: true);
-                    SetMode(DynamicBoardToolMode.SelectAndEdit);
-                    StatusHint = "信息板已移动至新位置！";
+                    data.SupportExtension = 0f;
+                    BeginPositionDraft(data, pos, rot);
                 }
             }
+        }
+
+        // Station-owned subnets can be visible in underground view but omitted by the tool raycast.
+        // Keep the native collider first. Only on a miss, test the actual buried station track strips.
+        private bool TryBuriedStation(out Entity entity, out RaycastHit hit)
+        {
+            entity = Entity.Null;
+            hit = default;
+            Camera camera = m_CameraUpdateSystem != null ? m_CameraUpdateSystem.activeCamera : Camera.main;
+            if (camera == null || Mouse.current == null || m_TerrainSystem == null) return false;
+            Ray ray = camera.ScreenPointToRay(Mouse.current.position.ReadValue());
+            float now = UnityEngine.Time.unscaledTime;
+            if (now >= m_NextTrackScan)
+            {
+                m_NextTrackScan = now + 2f;
+                m_BuriedTracks.Clear();
+                var height = m_TerrainSystem.GetHeightData(waitForPending: false);
+                using (var tracks = m_StationTracks.ToEntityArray(Allocator.Temp))
+                {
+                    foreach (var track in tracks)
+                    {
+                        Entity root = ResolveRootBuilding(track);
+                        if (!EntityManager.HasComponent<Game.Buildings.TransportStation>(root)) continue;
+                        var bezier = EntityManager.GetComponentData<Game.Net.Curve>(track).m_Bezier;
+                        if (bezier.a.y < TerrainUtils.SampleHeight(ref height, bezier.a) - 1f &&
+                            bezier.d.y < TerrainUtils.SampleHeight(ref height, bezier.d) - 1f)
+                            m_BuriedTracks.Add(track);
+                    }
+                }
+            }
+
+            float nearest = camera.farClipPlane;
+            foreach (Entity track in m_BuriedTracks)
+            {
+                if (!EntityManager.HasComponent<Game.Net.Curve>(track) || EntityManager.HasComponent<Deleted>(track) ||
+                    !EntityManager.HasComponent<Composition>(track)) continue;
+                Entity prefab = EntityManager.GetComponentData<Composition>(track).m_Edge;
+                if (!EntityManager.HasComponent<NetCompositionData>(prefab)) continue;
+                float width = EntityManager.GetComponentData<NetCompositionData>(prefab).m_Width;
+                var curve = EntityManager.GetComponentData<Game.Net.Curve>(track).m_Bezier;
+                float3 a = curve.a;
+                for (int i = 0; i < 8; i++)
+                {
+                    float3 b = MathUtils.Position(curve, (i + 1) / 8f);
+                    if (SignLogicHelpers.TryStationSection(ray.origin, ray.direction, a, b, width * .5f,
+                        out float distance, out float t, out float3 point) && distance < nearest)
+                    {
+                        nearest = distance;
+                        entity = track;
+                        hit.m_HitEntity = track;
+                        hit.m_HitPosition = point;
+                        hit.m_HitDirection = math.up();
+                        hit.m_CurvePosition = (i + t) / 8f;
+                    }
+                    a = b;
+                }
+            }
+            return entity != Entity.Null;
         }
 
         private bool ComputeInfoBoardPlacement(
@@ -1135,8 +1249,12 @@ namespace DynamicBoard.Systems
             actualMount = size == BoardSize.Totem ? MountType.Freestanding : requestedMount;
             snapDetail = string.Empty;
 
-            if (!GetRaycastResult(out Entity hitEntity, out RaycastHit hit))
+            if (!GetRaycastResult(out Entity hitEntity, out RaycastHit hit) &&
+                !(requireUnderground && TryBuriedStation(out hitEntity, out hit)))
+            {
+                if (requireUnderground) StatusHint = "请指向地下设施表面，或关闭地下视图后向下调整高度";
                 return false;
+            }
 
             pos = hit.m_HitPosition;
             float3 rawNormal = math.lengthsq(hit.m_HitDirection) > 0.0001f
@@ -1144,6 +1262,8 @@ namespace DynamicBoard.Systems
                 : new float3(0f, 1f, 0f);
 
             attachedBuilding = ResolveRootBuilding(hitEntity);
+            bool undergroundRail = requireUnderground && hitEntity != Entity.Null &&
+                (EntityManager.HasComponent<Game.Net.SubwayTrack>(hitEntity) || EntityManager.HasComponent<Game.Net.TrainTrack>(hitEntity));
             Camera cam = m_CameraUpdateSystem != null ? m_CameraUpdateSystem.activeCamera : Camera.main;
 
             float3 horizNormal = new float3(rawNormal.x, 0f, rawNormal.z);
@@ -1175,9 +1295,10 @@ namespace DynamicBoard.Systems
                 {
                     if (rawNormal.y < 0.65f)
                         pos.y = SampleSafeFloorHeight(pos, attachedBuilding);
-                    pos.y += 3.20f + PreviewElevationOffset;
+                    float height = 3.20f * SignLogicHelpers.BoardScale(size);
+                    pos.y += height + PreviewElevationOffset;
                     normal = math.mul(rot, new float3(0f, 0f, 1f));
-                    snapDetail = aligned ? "吊装·站台上方3.2m(已对齐建筑/道路)" : "吊装·站台上方3.2m";
+                    snapDetail = $"吊装·站台上方{height:0.##}m" + (aligned ? "(已对齐建筑/道路)" : "");
                 }
 
                 return true;
@@ -1214,7 +1335,7 @@ namespace DynamicBoard.Systems
                     // NEVER silently turn WallMounted into Freestanding poles!
                     // Keep WallMounted orientation smooth (aligned to building facade / last stable wall / locked yaw).
                     float3 fallbackDir;
-                    if (m_HasStableWallNormal)
+                    if (m_HasStableWallNormal && !undergroundRail)
                     {
                         fallbackDir = m_LastStableWallNormal;
                     }
@@ -1225,11 +1346,34 @@ namespace DynamicBoard.Systems
                     }
 
                     float floorY = rawNormal.y >= 0.65f ? hit.m_HitPosition.y : SampleSafeFloorHeight(pos, attachedBuilding);
-                    pos = new float3(hit.m_HitPosition.x, floorY + 2.15f + PreviewElevationOffset, hit.m_HitPosition.z)
-                        + fallbackDir * PreviewNormalOffset;
+                    bool alignedRail = false;
+                    if (undergroundRail && SnapToRoadEdge && EntityManager.HasComponent<Game.Net.Curve>(hitEntity) &&
+                        EntityManager.HasComponent<Composition>(hitEntity))
+                    {
+                        var curve = EntityManager.GetComponentData<Game.Net.Curve>(hitEntity).m_Bezier;
+                        var prefab = EntityManager.GetComponentData<Composition>(hitEntity).m_Edge;
+                        float t = math.saturate(hit.m_CurvePosition);
+                        float3 side = math.normalizesafe(math.cross(math.up(), MathUtils.Tangent(curve, t)));
+                        if (math.lengthsq(side) > .5f && EntityManager.HasComponent<NetCompositionData>(prefab))
+                        {
+                            float3 center = MathUtils.Position(curve, t);
+                            float halfWidth = EntityManager.GetComponentData<NetCompositionData>(prefab).m_Width * .5f;
+                            pos = center + side * (math.dot(pos - center, side) < 0f ? -halfWidth : halfWidth);
+                            floorY = center.y;
+                            fallbackDir = cam != null && math.dot(side, (float3)cam.transform.position - pos) < 0f ? -side : side;
+                            alignedRail = true;
+                        }
+                    }
+                    // Keep oversized boards just above rail level instead of scaling the mounting clearance.
+                    float lift = undergroundRail && (size == BoardSize.XL || size == BoardSize.XXL)
+                        ? MinimalistMeshBuilder.GetBoardDimensions(size).y * .5f + .30f
+                        : 2.15f * SignLogicHelpers.BoardScale(size);
+                    pos.y = floorY + lift + PreviewElevationOffset;
+                    pos += fallbackDir * PreviewNormalOffset;
                     rot = math.mul(quaternion.LookRotationSafe(fallbackDir, math.up()), quaternion.RotateY(math.radians(m_WallRelativeYawDegrees)));
                     normal = math.mul(rot, new float3(0f, 0f, 1f));
-                    snapDetail = "贴墙·悬贴模式（指向竖直墙面自动贴合）";
+                    snapDetail = alignedRail ? "地下轨道·沿侧缘吸附" :
+                        undergroundRail ? "地下轨道·按轨面高度悬贴" : "贴墙·悬贴模式（指向竖直墙面自动贴合）";
                 }
 
                 return true;
@@ -1239,7 +1383,7 @@ namespace DynamicBoard.Systems
             actualMount = MountType.Freestanding;
             float standYawRad = ResolveAlignedGroundYaw(lockedYawRad, hitEntity, hit, attachedBuilding, out bool standAligned);
 
-            if (SnapToRoadEdge && hitEntity != Entity.Null && EntityManager.Exists(hitEntity) &&
+            if (!undergroundRail && SnapToRoadEdge && hitEntity != Entity.Null && EntityManager.Exists(hitEntity) &&
                 EntityManager.HasComponent<Game.Net.Curve>(hitEntity))
             {
                 // Snap cleanly to sidewalk / road curb edge when hovering a road
@@ -1272,7 +1416,8 @@ namespace DynamicBoard.Systems
                 {
                     // Grazed a vertical wall -> plant cleanly on the ground/floor below instead of sticking sideways!
                     pos.y = SampleSafeFloorHeight(pos, attachedBuilding);
-                    snapDetail = standAligned ? "立柱·已落回地面(对齐建筑主轴)" : "立柱·已落回地面";
+                    snapDetail = requireUnderground ? "立柱·地下设施表面"
+                        : standAligned ? "立柱·已落回地面(对齐建筑主轴)" : "立柱·已落回地面";
                 }
                 else
                 {
@@ -1290,6 +1435,8 @@ namespace DynamicBoard.Systems
 
         private float SampleSafeFloorHeight(float3 worldPos, Entity buildingEntity)
         {
+            // Terrain height is the surface above the tunnel, not the underground floor.
+            if (requireUnderground) return worldPos.y;
             float terrainY = worldPos.y;
             if (m_TerrainSystem != null)
             {
@@ -1718,7 +1865,7 @@ namespace DynamicBoard.Systems
             switch (mode)
             {
                 case DynamicBoardToolMode.PlaceStreetFingerpost:
-                    return "移动鼠标至道路边缘吸附 · 左键放置极简多臂指路牌";
+                    return "将鼠标移至道路边缘即可吸附";
                 case DynamicBoardToolMode.PlaceInfoBoard:
                     return "靠近公交/电车/火车站立牌或贴墙放置 · 开启室内穿透可深入建筑内部";
                 case DynamicBoardToolMode.PickTargetBuilding:
@@ -1726,7 +1873,7 @@ namespace DynamicBoard.Systems
                 case DynamicBoardToolMode.PickTransitTarget:
                     return "左键点击要绑定的公交站、电车站、火车站或地铁站（右键返回）";
                 case DynamicBoardToolMode.MoveSelectedSign:
-                    return "移动鼠标选择新位置 · 左键确认 · 右键取消 (PgUp/PgDn调高 · Shift+滚轮旋转)";
+                    return "指向新位置，吸附后可微调再固定";
                 default:
                     return "点击已放置的动态标牌进行编辑，或从顶部按钮切换放置模式";
             }

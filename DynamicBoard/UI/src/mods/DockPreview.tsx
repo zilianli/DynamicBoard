@@ -1,11 +1,15 @@
+import {tr,presetLabel,statusLabel} from "bindings";
 import React from "react";
 import {TransitRowDto, SelectedSignDto, PresetSummaryDto, dbActions} from "bindings";
 import s from "./DynamicBoardPanel.module.scss";
 
+export const boardLayoutSize = (size:number) => size===4 || size===5 ? 2 : size;
+export const isWideBoard = (size:number) => size===1 || boardLayoutSize(size)===2;
+
 export const isPortraitQueue = (sign:SelectedSignDto) =>
   sign.mode===1 && sign.size===3 && sign.layoutPreset===4;
 
-function queueRank(row:TransitRowDto) {
+function queueRank(row:Pick<TransitRowDto,"status">) {
   return row.status==="正在上下客" ? 0 : row.status==="即将进站" ? 1 : 2;
 }
 
@@ -19,14 +23,27 @@ export function previewRows(sign:SelectedSignDto,capacity:number) {
   return tiers[0].concat(tiers[1],tiers[2]).slice(0,capacity);
 }
 
-export function rowInk(sign:SelectedSignDto,row:TransitRowDto,secondary=false) {
-  if(sign.layoutPreset!==4) return sign.primaryColor;
-  const light=luminance(sign.bgColor)>=0.18;
+function queueInk(row:Pick<TransitRowDto,"status">,light:boolean,secondary=false) {
   switch(queueRank(row)){
     case 0:return light?"#005830":"#43ec90";
     case 1:return light?"#7c4200":"#ffca46";
     default:return light?(secondary?"#414141":"#1c1c1c"):(secondary?"#bfbfbf":"#f5f5f5");
   }
+}
+
+function readable(ink:string, bg:number) {
+  const fg=luminance(ink || "#FFFFFF");
+  if ((Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)>=3) return ink;
+  return (bg+.05)/(luminance("#0A0F1C")+.05) >= 1.05/(bg+.05) ? "#0A0F1C" : "#FFFFFF";
+}
+
+export function rowPaint(sign:SelectedSignDto,row:Pick<TransitRowDto,"status">,slot:number,count:number) {
+  const backgroundColor=sign.alternateRows && count>1 ? (slot%2 ? sign.evenRowColor : sign.oddRowColor) : undefined;
+  const bg=luminance(backgroundColor || sign.bgColor || "#000000");
+  const queue=sign.layoutPreset===4;
+  const color=queue ? queueInk(row,bg>=.18) : backgroundColor ? readable(sign.primaryColor,bg) : sign.primaryColor;
+  const secondary=queue ? queueInk(row,bg>=.18,true) : backgroundColor ? readable(sign.secondaryColor,bg) : sign.secondaryColor;
+  return {backgroundColor,color,secondary,light:backgroundColor ? bg>.35 : sign.lightBackground};
 }
 
 // Compare white and dark badge ink using the same linear RGB weights as the baker.
@@ -38,21 +55,21 @@ function luminance(hex:string) {
   return 0.2126*channel(1)+0.7152*channel(3)+0.0722*channel(5);
 }
 
-export function PortraitQueue({row,sign,compact=false}:{row:TransitRowDto;sign:SelectedSignDto;compact?:boolean}) {
+export function PortraitQueue({row,secondary,compact=false}:{row:TransitRowDto;secondary:string;compact?:boolean}) {
   const dest=(row.portraitDest ?? row.dest)?.trim() || "—";
   const next=(row.portraitNext ?? row.upcoming)?.trim() || "—";
   const wait=row.portraitWait || "—";
   return <div className={s.portraitQueue} style={{fontSize:compact?"10rem":"13rem",lineHeight:compact?"14rem":"18rem"}}>
     <div className={s.queueBadge}>
       <div style={{backgroundColor:row.color,color:luminance(row.color)>=0.19?"#0a0f1c":"#fff"}}>{row.line || "—"}</div>
-      <div>{row.portraitStatus || row.status}</div>
+      <div>{statusLabel(row.portraitStatus || row.status)}</div>
     </div>
-    <div className={s.queueStops} title={`开往 ${dest} · 下一站 ${next}`}>
-      <div>开往 {dest}</div>
-      <div style={{color:rowInk(sign,row,true)}}>下一站 {next}</div>
+    <div className={s.queueStops} title={tr(`开往 ${dest} · 下一站 ${next}`,`To ${dest} · Next ${next}`)}>
+      <div>{tr("开往","To")} {dest}</div>
+      <div style={{color:secondary}}>{tr("下一站","Next")} {next}</div>
     </div>
-    <div className={s.queueWait} title="等候人数">
-      <div style={{color:rowInk(sign,row,true)}}>等候</div><div>{wait}</div>
+    <div className={s.queueWait} title={tr("等候人数","Waiting passengers")}>
+      <div style={{color:secondary}}>{tr("等候","Waiting")}</div><div>{wait}</div>
     </div>
   </div>;
 }
@@ -60,14 +77,22 @@ export function PortraitQueue({row,sign,compact=false}:{row:TransitRowDto;sign:S
 export function Themes({items}: {items: PresetSummaryDto[]}) {
   return <div className={s.tiles}>
     {items.map(p => <button key={p.name} className={s.tile}
-      title={`套用完整预设「${p.name}」，包括外形和配色`}
+      title={tr(`套用完整预设「${p.name}」，包括外形和配色`,`Apply ${presetLabel(p)}, including shape and colors`)}
       onClick={() => dbActions.applyStylePreset(p.name)}>
       <div className={s.tileFace} style={{backgroundColor:p.bg, color:p.text, borderTopColor:p.header}}>
-        <span>中央站</span><span>→</span>
+        <span>{tr("中央站","Central")}</span><span>→</span>
       </div>
-      <div className={s.clip}>{p.name}</div>
+      <div className={s.clip}>{presetLabel(p)}</div>
     </button>)}
   </div>;
+}
+
+// Simulate the housing separately from the screen texture and the selection glow.
+export function previewFrame(sign:SelectedSignDto) {
+  const stand=sign.mount===2 || sign.size===3;
+  const width=stand ? (sign.standStyle===1 ? 2 : 6) : sign.showFrame ? 4 : 0;
+  return {border:width+"rem solid "+(sign.frameColor || "#263744"),
+    borderRadius:!stand && sign.panelShape===1 ? "12rem" : "0rem"};
 }
 
 // Use the same DTO as the inspector. No mock service data or extra simulation polling.
@@ -76,11 +101,11 @@ export function DockPreview({sign, onArm, onRoute, poster, images}: {
 }) {
   const info = sign.infoBoard;
   if (sign.mode === 0) return <div className={s.arms}>
-    {!sign.targets.length && <div className={s.note}>在地图上添加目的地后，这里会显示指路臂。</div>}
+    {!sign.targets.length && <div className={s.note}>{tr("在地图上添加目的地后，这里会显示指路臂。","Pick a destination on the map to see its sign arm.")}</div>}
     {sign.targets.map((arm,i) => <button key={arm.armKey} className={s.previewArm}
       style={{backgroundColor:arm.useCustom ? arm.bgColor : sign.bgColor,
         color:arm.useCustom ? arm.textColor : sign.primaryColor,
-        borderRadius:sign.streetShape===2 ? "16rem" : "3rem"}}
+        border:"2rem solid "+sign.frameColor, borderRadius:sign.streetShape===2 ? "16rem" : "3rem"}}
       onClick={()=>onArm(i)}>
       {images?.[i] ? <img src={images[i]} className={s.armImage} alt={arm.name}/> : <>
       <span className={s.direction}>{arm.dirLabel || String(i+1)}</span>
@@ -95,37 +120,38 @@ export function DockPreview({sign, onArm, onRoute, poster, images}: {
   if (poster?.trim()) {
     const [title,...rest]=poster.split("|");
     const caption=rest.join("|").trim();
-    return <div className={s.face} style={{backgroundColor:sign.bgColor,color:sign.primaryColor,borderColor:sign.frameColor}}>
+    return <div className={s.face} style={{backgroundColor:sign.bgColor,color:sign.primaryColor,...previewFrame(sign)}}>
       <div className={s.faceTitle} style={{textAlign:"center",backgroundColor:sign.headerBgColor,color:sign.headerTextColor,borderBottomColor:sign.accentColor}}>
-        {sign.headerSubtitle || "城市公告"}
+        {sign.headerSubtitle || tr("城市公告","City news")}
       </div>
       <div className={s.clip} style={{fontSize:"30rem",fontWeight:700,textAlign:"center",margin:"30rem 12rem 12rem"}}>{title.trim() || caption}</div>
       <div className={s.clip} style={{color:sign.secondaryColor,textAlign:"center",marginBottom:"26rem"}}>{title.trim() ? caption : ""}</div>
     </div>;
   }
   return <div className={s.face} style={{backgroundColor:sign.bgColor, color:sign.primaryColor,
-      borderColor:sign.mount!==2 && !sign.showFrame ? "transparent" : sign.frameColor,
-      borderRadius:sign.panelShape===1 && sign.mount!==2 ? "10rem" : "2rem"}}>
+      ...previewFrame(sign)}}>
     <div className={s.faceTitle} style={{backgroundColor:sign.headerBgColor,color:sign.headerTextColor,borderBottomColor:sign.accentColor}}>
-      <div className={s.clip}>{info?.customStationName || info?.stationName || "待绑定站点"}</div>
+      <div className={s.clip}>{info?.customStationName || info?.stationName || tr("待绑定站点","Select a stop")}</div>
       {sign.headerSubtitle && <div className={s.clip}>{sign.headerSubtitle}</div>}
     </div>
-    {!info?.rows.length && <div className={s.note}>{info?.emptyPrompt || "暂无匹配线路"}</div>}
-    {previewRows(sign,sign.previewSlots ?? 4).map((r,i)=><button key={i} className={s.previewLine} style={{color:rowInk(sign,r)}} onClick={()=>onRoute(r)}>
-      {isPortraitQueue(sign) ? <PortraitQueue row={r} sign={sign}/> : <>
+    {!info?.rows.length && <div className={s.note}>{info?.emptyPrompt || tr("暂无匹配线路","No matching services")}</div>}
+    {previewRows(sign,sign.previewSlots ?? 4).map((r,i,visible)=>{
+      const {color,backgroundColor,secondary,light}=rowPaint(sign,r,i,visible.length);
+      return <button key={i} className={s.previewLine} style={{color,backgroundColor}} onClick={()=>onRoute(r)}>
+      {isPortraitQueue(sign) ? <PortraitQueue row={r} secondary={secondary}/> : <>
       <div className={s.lineCode} style={{borderLeftColor:r.color}}>{r.line}</div>
       <div className={s.clip}>{r.dest}
         {sign.layoutPreset===3 && r.upcoming && <div className={s.clip}>
-          <span style={{color:"#ff655e"}}>{r.passed}</span><span style={{color:"#43ec90"}}>{r.upcoming}</span>
+          <span style={{color:light?"#9b0f0f":"#ff655e"}}>{r.passed}</span><span style={{color:light?"#005e31":"#43ec90"}}>{r.upcoming}</span>
         </div>}
-        {(sign.size===1 || sign.size===2) && r.portraitNext ? <div className={s.clip}>{"下一站："+r.portraitNext}</div> : sign.layoutPreset===4 && (r.passed || r.upcoming) && <div style={{display:"flex",flexDirection:"row"}}>
-          {r.passed && <div className={s.clip} style={{color:rowInk(sign,r,true)}}>上站 {r.passed}</div>}
-          {r.upcoming && <div className={s.clip} style={{color:rowInk(sign,r,true)}}>下站 {r.upcoming}</div>}
+        {isWideBoard(sign.size) && r.portraitNext ? <div className={s.clip}>{tr("下一站：","Next:")+r.portraitNext}</div> : sign.layoutPreset===4 && (r.passed || r.upcoming) && <div style={{display:"flex",flexDirection:"row"}}>
+          {r.passed && <div className={s.clip} style={{color:secondary}}>{tr("上站","Prev")} {r.passed}</div>}
+          {r.upcoming && <div className={s.clip} style={{color:secondary}}>{tr("下站","Next")} {r.upcoming}</div>}
         </div>}
       </div>
-      <span style={{color:sign.layoutPreset===4?rowInk(sign,r):sign.secondaryColor}}>{r.status}</span>
+      <span style={{color:sign.layoutPreset===4?color:secondary}}>{statusLabel(r.status)}</span>
       </>}
-    </button>)}
+    </button>})}
     {sign.enableScrollZone && sign.scrollNotice && <div className={s.ticker}
       style={{backgroundColor:sign.scrollBgColor,color:sign.scrollTextColor}}>{sign.scrollNotice}</div>}
   </div>;

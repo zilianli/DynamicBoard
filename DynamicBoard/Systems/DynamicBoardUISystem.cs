@@ -36,10 +36,12 @@ namespace DynamicBoard.Systems
         private ValueBinding<bool> m_IsToolActiveBinding;
         private ValueBinding<int> m_ActiveModeBinding;
         private ValueBinding<string> m_StatusHintBinding;
+        private ValueBinding<string> m_DraftBinding;
         private ValueBinding<int> m_PlacementSizeBinding;
         private ValueBinding<int> m_PlacementMountBinding;
         private ValueBinding<bool> m_SnapRoadEdgeBinding;
         private ValueBinding<bool> m_AllowAnarchyBinding;
+        private ValueBinding<bool> m_UndergroundBinding;
         private ValueBinding<float> m_PreviewElevationBinding;
         private ValueBinding<string> m_AppearanceJsonBinding;
         private ValueBinding<string> m_AvailableFontsJsonBinding;
@@ -62,13 +64,20 @@ namespace DynamicBoard.Systems
 
             m_Tool.OnStateChanged += PushImmediateUiState;
 
+            var locale = Game.SceneFlow.GameManager.instance.localizationManager.activeLocaleId ?? "zh";
+            var language = new ValueBinding<bool>(kGroup, "englishUI", !locale.StartsWith("zh", System.StringComparison.OrdinalIgnoreCase));
+            AddBinding(language);
+            AddBinding(new TriggerBinding<bool>(kGroup, "setEnglish", value => language.Update(value)));
+            AddBinding(new TriggerBinding<int, bool>(kGroup,"finishChanges",FinishChanges));
             AddBinding(m_IsToolActiveBinding = new ValueBinding<bool>(kGroup, "isToolActive", false));
             AddBinding(m_ActiveModeBinding = new ValueBinding<int>(kGroup, "activeMode", 0));
             AddBinding(m_StatusHintBinding = new ValueBinding<string>(kGroup, "statusHint", string.Empty));
+            AddBinding(m_DraftBinding = new ValueBinding<string>(kGroup, "draftValues", "[]"));
             AddBinding(m_PlacementSizeBinding = new ValueBinding<int>(kGroup, "placementSize", (int)BoardSize.Medium));
             AddBinding(m_PlacementMountBinding = new ValueBinding<int>(kGroup, "placementMount", (int)MountType.WallMounted));
             AddBinding(m_SnapRoadEdgeBinding = new ValueBinding<bool>(kGroup, "snapRoadEdge", true));
             AddBinding(m_AllowAnarchyBinding = new ValueBinding<bool>(kGroup, "allowAnarchy", false));
+            AddBinding(m_UndergroundBinding = new ValueBinding<bool>(kGroup, "underground", false));
             AddBinding(m_PreviewElevationBinding = new ValueBinding<float>(kGroup, "previewElevation", 0f));
             AddBinding(m_AppearanceJsonBinding = new ValueBinding<string>(
                 kGroup, "appearanceJson", SignLogicHelpers.BuildAppearanceJson(SignStyleData.CreateInfoBoardMinimalistDefault())));
@@ -93,7 +102,7 @@ namespace DynamicBoard.Systems
             AddBinding(new TriggerBinding<int>(kGroup, "setPlacementSize", size =>
             {
                 // DB-12: Normalize (Size, Mount) combination consistently
-                BoardSize nextSize = (BoardSize)Mathf.Clamp(size, 0, 3);
+                BoardSize nextSize = (BoardSize)Mathf.Clamp(size, 0, (int)BoardSize.XXL);
                 m_Tool.PlacementBoardSize = nextSize;
                 m_Tool.PlacementMountType = SignLogicHelpers.NormalizeMountForSize(nextSize, m_Tool.PlacementMountType);
                 PushImmediateUiState();
@@ -101,7 +110,7 @@ namespace DynamicBoard.Systems
             AddBinding(new TriggerBinding<int>(kGroup, "setPlacementMount", mount =>
             {
                 MountType nextMount = (MountType)Mathf.Clamp(mount, 1, 3);
-                if (m_Tool.PlacementBoardSize == BoardSize.Totem && nextMount != MountType.Freestanding)
+                if (m_Tool.PlacementBoardSize == BoardSize.Totem)
                 {
                     m_Tool.PlacementBoardSize = BoardSize.Medium;
                 }
@@ -113,6 +122,7 @@ namespace DynamicBoard.Systems
                 m_Tool.SnapToRoadEdge = val;
                 PushImmediateUiState();
             }));
+            AddBinding(new TriggerBinding<bool>(kGroup, "setUnderground", val => m_Tool.SetUnderground(val)));
             AddBinding(new TriggerBinding<bool>(kGroup, "setAllowAnarchy", val =>
             {
                 m_Tool.AllowAnarchyInterior = val;
@@ -233,6 +243,10 @@ namespace DynamicBoard.Systems
                 m_Tool.DeleteSelectedSign();
                 PushImmediateUiState();
             }));
+            AddBinding(new TriggerBinding(kGroup, "startFinePosition", m_Tool.StartFinePosition));
+            AddBinding(new TriggerBinding(kGroup, "toggleSupport", m_Tool.ToggleSupport));
+            AddBinding(new TriggerBinding<int, float, bool>(kGroup, "setDraftValue", m_Tool.SetDraftValue));
+            AddBinding(new TriggerBinding<bool>(kGroup, "finishPosition", commit => m_Tool.FinishPosition(commit)));
             AddBinding(new TriggerBinding(kGroup, "startMoveSelected", () =>
             {
                 m_Tool.StartMoveSelectedSign();
@@ -250,6 +264,36 @@ namespace DynamicBoard.Systems
                 s.SetTypography(scale, align, flags);
                 return s;
             })));
+            AddBinding(new TriggerBinding<int>(kGroup, "setClock", raw => ModifySelectedStyle(s =>
+            {
+                s.SetClock(raw);
+                return s;
+            }, infoOnly:true)));
+            AddBinding(new TriggerBinding<string>(kGroup, "setClockColor", hex =>
+            {
+                if (TryParseHexColor(hex, out var color))
+                    ModifySelectedStyle(s => { s.ClockColor = color; return s; }, infoOnly:true);
+            }));
+            AddBinding(new TriggerBinding<bool>(kGroup, "setAlternateRows", enabled => ModifySelectedStyle(s =>
+            {
+                s.AlternateRows = enabled ? (byte)1 : (byte)0;
+                return s;
+            }, infoOnly:true)));
+            AddBinding(new TriggerBinding<int, string>(kGroup, "setRowColor", (slot, hex) =>
+            {
+                if (slot < 0 || slot > 1 || !TryParseHexColor(hex, out var color)) return;
+                ModifySelectedStyle(s =>
+                {
+                    if (slot == 0) s.OddRowColor = color;
+                    else s.EvenRowColor = color;
+                    return s;
+                }, infoOnly:true);
+            }));
+            AddBinding(new TriggerBinding(kGroup, "resetRowColors", () => ModifySelectedStyle(s =>
+            {
+                s.OddRowColor = s.EvenRowColor = default;
+                return s;
+            }, infoOnly:true)));
             AddBinding(new TriggerBinding<string>(kGroup, "setPrimaryColor", hex => ModifySelectedStyle(s =>
             {
                 if (TryParseHexColor(hex, out Color32 c)) s.PrimaryTextColor = c;
@@ -413,12 +457,22 @@ namespace DynamicBoard.Systems
             {
                 BoardSize oldSize = d.Size;
                 MountType oldMount = d.Mount;
-                BoardSize nextSize = (BoardSize)Mathf.Clamp(size, 0, 3);
+                BoardSize nextSize = (BoardSize)Mathf.Clamp(size, 0, (int)BoardSize.XXL);
                 MountType nextMount = SignLogicHelpers.NormalizeMountForSize(nextSize, oldMount);
 
                 float oldCenterY = SignLogicHelpers.GetBoardScreenCenterY(oldSize, oldMount);
                 float newCenterY = SignLogicHelpers.GetBoardScreenCenterY(nextSize, nextMount);
-                tf.m_Position.y += (oldCenterY - newCenterY);
+                // Preserve the contact point when scaling a large stand or ceiling fixture.
+                bool scaled = SignLogicHelpers.BoardScale(oldSize) != SignLogicHelpers.BoardScale(nextSize);
+                if (scaled && oldMount == MountType.Suspended && nextMount == MountType.Suspended &&
+                    d.SurfaceNormal.y < MinimalistMeshBuilder.SuspendedCeilingNormalYThreshold)
+                {
+                    bool framed = EntityManager.GetComponentData<SignStyleData>(m_Tool.SelectedSign).ShowFrame != 0;
+                    tf.m_Position.y += MinimalistMeshBuilder.GetSuspendedCeilingOffset(oldSize, framed, tf.m_Rotation, d.SurfaceNormal)
+                        - MinimalistMeshBuilder.GetSuspendedCeilingOffset(nextSize, framed, tf.m_Rotation, d.SurfaceNormal);
+                }
+                else if (!scaled || oldMount != MountType.Freestanding || nextMount != MountType.Freestanding)
+                    tf.m_Position.y += (oldCenterY - newCenterY);
 
                 d.Size = nextSize;
                 d.Mount = nextMount;
@@ -434,7 +488,7 @@ namespace DynamicBoard.Systems
                 BoardSize oldSize = d.Size;
                 MountType oldMount = d.Mount;
                 MountType requested = (MountType)Mathf.Clamp(mount, 1, 3);
-                BoardSize nextSize = (oldSize == BoardSize.Totem && requested != MountType.Freestanding) ? BoardSize.Medium : oldSize;
+                BoardSize nextSize = (oldSize == BoardSize.Totem) ? BoardSize.Medium : oldSize;
                 MountType nextMount = SignLogicHelpers.NormalizeMountForSize(nextSize, requested);
 
                 float oldCenterY = SignLogicHelpers.GetBoardScreenCenterY(oldSize, oldMount);
@@ -452,8 +506,7 @@ namespace DynamicBoard.Systems
             })));
             AddBinding(new TriggerBinding<float>(kGroup, "nudgeElevation", delta => ModifySelectedData((ref DynamicSignData d, ref Game.Objects.Transform tf) =>
             {
-                d.ElevationOffset += delta;
-                tf.m_Position.y += delta;
+                SignLogicHelpers.NudgeElevation(ref d.ElevationOffset, ref tf.m_Position.y, delta);
             })));
             AddBinding(new TriggerBinding<float>(kGroup, "nudgeRight", delta => ModifySelectedData((ref DynamicSignData d, ref Game.Objects.Transform tf) =>
             {
@@ -637,6 +690,7 @@ namespace DynamicBoard.Systems
         protected override void OnUpdate()
         {
             base.OnUpdate();
+            m_DraftBinding.Update(m_Tool.DraftValues);
 
             // QA50: Avoid periodic string/JSON allocations every 0.35s while the DynamicBoard tool is closed.
             bool active = m_ToolSystem != null && m_ToolSystem.activeTool == m_Tool;
@@ -693,12 +747,14 @@ namespace DynamicBoard.Systems
 
         private delegate void ModifyDataDelegate(ref DynamicSignData data, ref Game.Objects.Transform transform);
 
-        private void ModifySelectedStyle(Func<SignStyleData, SignStyleData> mutator)
+        private void ModifySelectedStyle(Func<SignStyleData, SignStyleData> mutator, bool infoOnly = false)
         {
             Entity e = m_Tool.SelectedSign;
             if (e == Entity.Null || !EntityManager.Exists(e) || !EntityManager.HasComponent<SignStyleData>(e))
                 return;
 
+            var data = EntityManager.GetComponentData<DynamicSignData>(e);
+            if (infoOnly && data.Mode != SignMode.TransitInfoBoard) return;
             var style = EntityManager.GetComponentData<SignStyleData>(e);
             var oldLayout = style.LayoutPreset;
             style = mutator(style);
@@ -706,7 +762,6 @@ namespace DynamicBoard.Systems
             if (oldLayout != style.LayoutPreset && !EntityManager.HasComponent<SignLogicDirtyTag>(e))
                 EntityManager.AddComponent<SignLogicDirtyTag>(e);
 
-            var data = EntityManager.GetComponentData<DynamicSignData>(e);
             data.ContentRevision++;
             EntityManager.SetComponentData(e, data);
 
@@ -729,7 +784,15 @@ namespace DynamicBoard.Systems
 
             var data = EntityManager.GetComponentData<DynamicSignData>(e);
             var tf = EntityManager.GetComponentData<Game.Objects.Transform>(e);
+            var previousMount = data.Mount;
             mutator(ref data, ref tf);
+            if (previousMount != data.Mount) data.SupportExtension = 0f;
+            else if (data.SupportExtension < 0f)
+            {
+                var framed = EntityManager.GetComponentData<SignStyleData>(e).ShowFrame != 0;
+                data.SupportExtension = Mathf.Max(data.SupportExtension, MinimalistMeshBuilder.MinSupportExtension(
+                    data.Mode, data.Size, data.Mount, framed, tf.m_Rotation, data.SurfaceNormal));
+            }
             data.ContentRevision++;
 
             EntityManager.SetComponentData(e, data);
@@ -771,6 +834,7 @@ namespace DynamicBoard.Systems
         private void PushImmediateUiState()
         {
             bool active = m_ToolSystem != null && m_ToolSystem.activeTool == m_Tool;
+            TrackSelection(active);
             m_LastPushedToolActive = active;
             m_IsToolActiveBinding.Update(active);
             m_ActiveModeBinding.Update((int)m_Tool.ActiveMode);
@@ -779,6 +843,7 @@ namespace DynamicBoard.Systems
             m_PlacementMountBinding.Update((int)SignLogicHelpers.NormalizeMountForSize(m_Tool.PlacementBoardSize, m_Tool.PlacementMountType));
             m_SnapRoadEdgeBinding.Update(m_Tool.SnapToRoadEdge);
             m_AllowAnarchyBinding.Update(m_Tool.AllowAnarchyInterior);
+            m_UndergroundBinding.Update(m_Tool.requireUnderground);
             m_PreviewElevationBinding.Update(m_Tool.PreviewElevationOffset);
             m_AppearanceJsonBinding.Update(SignLogicHelpers.BuildAppearanceJson(GetActiveOrSelectedStyle()));
             m_SelectedSignJsonBinding.Update(BuildSelectedSignJson());
@@ -841,6 +906,7 @@ namespace DynamicBoard.Systems
             var sb = new StringBuilder(1536);
             sb.Append('{');
             sb.Append($"\"entityIndex\":{e.Index},");
+            sb.Append($"\"supportExtension\":{data.SupportExtension.ToString("0.00", CultureInfo.InvariantCulture)},");
             sb.Append($"\"mode\":{(int)data.Mode},");
             sb.Append($"\"size\":{(int)data.Size},");
             sb.Append($"\"mount\":{(int)normalizedMount},");
@@ -855,6 +921,13 @@ namespace DynamicBoard.Systems
             sb.Append($"\"bgPng\":\"{EscapeJson(style.BackgroundPngName.ToString())}\",");
             sb.Append($"\"overlayAlpha\":{style.BackgroundOverlayAlpha.ToString("0.00", CultureInfo.InvariantCulture)},");
             sb.Append($"\"bgColor\":\"{ToHexColor(style.BackgroundColor)}\",");
+            if (data.Mode == SignMode.TransitInfoBoard)
+            {
+                sb.Append($"\"clockOptions\":{style.ClockOptions},\"clockColor\":\"{ToHexColor(style.ClockColor.a==0 ? style.HeaderTextColor : style.ClockColor)}\",");
+                sb.Append($"\"alternateRows\":{(style.AlternateRows == 1 ? "true" : "false")},");
+                sb.Append($"\"oddRowColor\":\"{ToHexColor(style.RowBackground(0))}\",");
+                sb.Append($"\"evenRowColor\":\"{ToHexColor(style.RowBackground(1))}\",");
+            }
             sb.Append($"\"primaryColor\":\"{ToHexColor(style.PrimaryTextColor)}\",");
             sb.Append($"\"secondaryColor\":\"{ToHexColor(style.SecondaryTextColor)}\",");
             sb.Append($"\"frameColor\":\"{ToHexColor(style.FrameColor)}\",");

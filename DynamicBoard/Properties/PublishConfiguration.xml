@@ -4,30 +4,44 @@
 	<!--Name of the mod to display to players-->
 	<DisplayName Value="Dynamic Boards | 动态标牌" />
 	<!--Short description of the mod-->
-	<ShortDescription Value="Street signs and live transit boards. 自定义街牌与公交、电车、地铁、火车动态信息牌。" />
+	<ShortDescription Value="Live transit boards and street signs. No Write Everywhere (WE) required. 动态交通信息牌与指路街牌，无需 WE。" />
 	<!--Long description of the mod. Single line or multi line. Supports minimal markdown subset-->
 	<LongDescription>
-Tested on Windows x64 with Cities: Skylines II 1.7.0f1. Open Dynamic Boards with Alt+Shift+B or the DB button. If you installed a local copy, move it outside Mods before enabling this version.
+**无需 Write Everywhere（WE）。** 动态标牌为《都市：天际线 II》添加指路街牌和实时交通信息牌，支持公交、有轨电车、地铁和火车。
 
-In Edit mode, click a blue marker to select a sign. Hovered and selected signs are marked in orange.
+**第一次使用**
 
-Point up to six street sign arms towards nearby destinations. Each arm can have its own colours and label. Placing or editing a sign updates it immediately. Nearby signs check their targets about once a minute.
+1. 在当前播放集启用模组，重启游戏并进入城市。点击 DB。如果安装了 Mod Button Manager，先展开九宫格。左侧面板的 EN / 中文 可以切换编辑器语言。
+2. 做指路牌时，选「街牌」，选好指路臂外形后左键放置。点击「添加目的地」，在 1 公里内点选建筑，右键结束。每块街牌最多可指向 6 个目的地。
+3. 做车站牌时，选「信息牌」，先选竖版、贴墙、立式或吊装。横牌可选 S 至 XXL，XL 宽 10 米，XXL 宽 25 米。放好后打开「站点 → 手动选择 → 地图点选车站 / 站台」，选择站点后右键结束。也可以选「附近自动」。
+4. 修改已有标牌时，选「编辑」，点击蓝色标记或牌面。用「移动」重新吸附，用「微调」拖动三轴箭头和旋转环，确认后点「固定」。
 
-Choose a platform sign or a concourse board and filter services by transport type. Boarding and approaching vehicles take priority. The narrow upright queue shows the destination, next stop and waiting passenger count where available. Wide boards can show the origin, destination and next stop for the selected direction. Arrival information uses service states without a minute countdown.
+**调整信息牌**
 
-Preview your edits and choose an installed Windows font, size, alignment, bold or italic. Open 自定义资源 to add local images and fonts.
+- 在「站点」筛选交通方式，在「线路」查看线路和方向。动态队列优先显示停靠和即将进站的车辆。窄竖牌右侧显示候车人数，缺少数据时显示横线。
+- 打开「排版 → 车站时钟」。自动模式在窄顶栏显示时分，空间充足时加上游戏年月。可改字号、对齐或自由定位。时钟与城市时间同步。车辆到站情况用运行状态表示。
+- 打开「样式 → 配色 → 框架」选色或输入六位色值。边框与支架共用颜色，编辑高亮期间可在中间预览查看。贴墙和吊装可切换有无边框。多行牌可启用交替行色，分别设置奇数行和偶数行。
+- 在「自定义资源」打开目录，把 PNG 放进 Backgrounds，字体放进 Fonts，再刷新资源。广告在「排版」中选择位置和图片，文字海报在「轮播」中设置。换电脑时需一并复制自定义资源。
+- 顶栏「应用修改」确认当前标牌的修改。「撤销」恢复至选中时或上次应用时。「保存模板」可将样式用于其他标牌。保存城市才能保留标牌。
 
-Choose Chinese, German, French or Italian layouts. Add scrolling text, posters or a rotating panel with up to three local PNG images. Custom fonts and images must also be available on any other computer loading the save.
+**Write Everywhere (WE) is not required.** Build direction signs and live passenger boards for buses, trams, metro and trains in Cities: Skylines II.
 
-Set the sign content distance to 150 or 200 metres. Farther away, only the model and solid colours remain until the model distance is reached.
+**Getting started**
 
-At busy interchanges use four or six rows, or filter by transport type. On small screens, frequent arrivals can interrupt other services for over a minute. For bug reports please include the game and mod versions, transport type, sign size, layout and steps to reproduce.
+1. Enable the mod in your active playset, restart the game and open a city. Click DB. If you use Mod Button Manager, expand its grid first. Select EN on the left to switch the editor language.
+2. Choose Street, pick an arm shape and click to place it. Select Add targets and click up to six buildings within 1 km. Right-click to finish.
+3. Choose Board and pick Tall, Wall, Stand or Hang. Landscape boards offer S through XXL. XL is 10 m wide and XXL is 25 m wide. After placement, open Stops → Manual → Pick stations or stops. Select the stops and right-click to finish, or choose Nearby for automatic binding.
+4. To change an existing sign, choose Edit and click a blue marker or the sign itself. Use Move to snap to a new surface, then Adjust to drag the axes or rotation handle. Click Lock to finish.
 
-实测版本为 Windows x64 1.7.0f1。已手动安装的玩家，请先把本地版移出 Mods 目录，避免重复加载。动态标牌支持公交、电车、地铁和火车。中、大横牌可按站台方向显示起终点和下一站。选择「排版」即可调整字号、对齐、粗体和斜体，直接选用本机字体。「自定义资源」可导入图片与字体。
+**Customizing a board**
 
-按 Alt+Shift+B 或点击 DB 打开。进入编辑后，点击蓝色标记选牌，悬停或已选标牌显示橙色标记。支持多臂街牌、站台小牌、门厅大牌和本地 PNG 轮播。动态队列优先显示停靠和即将到站的车辆。窄立牌右侧显示候车人数，缺少数据时显示横线。
+- Filter transport types under Stops. Check routes and directions under Lines. The live queue gives priority to boarding and approaching vehicles. Tall queues show the waiting passenger count when available.
+- Open Layout → Station clock. Auto shows game time on narrow headers and adds the year and month when space allows. Use Custom to reposition it. The clock follows city time. Vehicle rows show service status.
+- Select Style → Colors → Frame and choose a swatch or enter a six-digit hex color. Check the preview while the sign is highlighted. The frame and supports share a color. Wall and hanging boards can be borderless. Choose Alternate to set separate odd and even row colors.
+- Open Assets, put PNGs in Backgrounds and fonts in Fonts, then refresh. Choose ad slots under Layout and text posters under Pages. Copy custom files separately when moving a save to another computer.
+- Apply sets an undo point for the selected sign. Undo returns to the last Apply or to the state when you selected it. Save preset reuses the style on other signs. Save your city to keep the signs.
 
-繁忙枢纽建议使用四行或六行，或按交通方式筛选。小屏的普通方向可能超过一分钟未能连续显示。牌面内容距离默认 150 米。跨电脑读档时需另行复制自定义字体和图片。反馈问题时请附游戏及模组版本、牌型、线路、排版和复现步骤。
+已在 Cities: Skylines II 1.7.0f1 测试。Tested on Cities: Skylines II 1.7.0f1.
 	</LongDescription>
 	<Thumbnail Value="Properties/Thumbnail.jpg" />
 	<!--Screenshot, can be set multiple times-->
@@ -35,12 +49,14 @@ At busy interchanges use four or six rows, or filter by transport type. On small
 	<Screenshot Value="Properties/layout.png" />
 	<Screenshot Value="Properties/palette.png" />
 	<Screenshot Value="Properties/resources.png" />
+	<Screenshot Value="Properties/clock-en.png" />
+	<Screenshot Value="Properties/frame-en.png" />
 	<!--Tag, can be set multiple times-->
 	<Tag Value="Code Mod" />
 	<!--Link to the forum post where the mod can be discussed-->
 	<ForumLink Value="" />
 	<!--Version of the mod-->
-	<ModVersion Value="1.0.1" />
+	<ModVersion Value="1.0.2" />
 	<!--Recommended version of the base game to use the mod-->
 	<GameVersion Value="1.7.*" />
 	<!--Dependency for the mod, can be set multiple times-->
@@ -48,7 +64,7 @@ At busy interchanges use four or six rows, or filter by transport type. On small
 	<!--Required DLC, can be set multiple times. Supported values are "Landmark Buildings", "San Fransisco Set", "Beach Properties", "Urban Promenades", "Modern Architecture"-->
 	<RequiredDLC Value="" />
 	<!--Change log for new version. Single line or multi line. Supports minimal markdown subset-->
-	<ChangeLog Value="Preview sign textures, choose installed Windows fonts, adjust typography and see the next stop on wide boards. 编辑器预览牌面贴图，支持选择 Windows 字体、调整字号、对齐、粗体和斜体，宽屏增加下一站。" />
+	<ChangeLog Value="Station clock with game time and month, English editor, frame preview, global Apply, Undo and Save preset, alternating row colors, XL and XXL boards, three-axis positioning, rotation and underground placement down to −50 m. 新增游戏时钟和年月、英文编辑器、边框预览、全局应用与撤销、保存模板、交替行色、XL 和 XXL、三轴微调和旋转，支持地下放置至 −50 米。" />
 	<!--<ChangeLog>
 	</ChangeLog>-->
 	<!--External link, can be set multiple times. supported types are "discord", "github", "youtube", "twitch", "twitter", "x", "paypal", "patreon", "buymeacoffee", "kofi", "crowdin", "gitlab", "gofundme", "bluesky"-->

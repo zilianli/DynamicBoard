@@ -1,10 +1,11 @@
+import {tr,statusLabel} from "bindings";
 import React, {useState} from "react";
 import {SelectedSignDto, dbActions, TransitRowDto} from "bindings";
-import {DockPreview, isPortraitQueue, PortraitQueue, previewRows, rowInk} from "./DockPreview";
+import {boardLayoutSize, DockPreview, previewFrame, isPortraitQueue, isWideBoard, PortraitQueue, previewRows, rowPaint} from "./DockPreview";
 import s from "./DynamicBoardPanel.module.scss";
 
 type Box = number[];
-const names=["站名","线路","公告","PNG 广告"];
+const names=()=>[tr("站名","Station"),tr("线路","Lines"),tr("公告","Notice"),tr("PNG 广告","PNG ad")];
 const layouts=[
   "P:0,0,20,5;0,5,20,15;-;-",
   "H:0,0,20,4;0,4,20,14;0,18,20,2;-",
@@ -142,13 +143,30 @@ function platformRoute(text:string, width:number, vertical:boolean) {
   </div>;
 }
 
-export function BoardModules({sign,edit,files,onRoute,image}:{image?:string;sign:SelectedSignDto;edit:boolean;files:string[];onRoute:(r:TransitRowDto)=>void}) {
-  const saved=sign.panelLayout || "";
-  const [draft,setDraft]=useState(saved);
+export type LayoutDraft = {key:string;draft:string;ads:string[]};
+export function boardDraft(sign:SelectedSignDto|null,local:LayoutDraft|null,change:(v:LayoutDraft|null)=>void) {
+  const saved=sign?.panelLayout || "";
+  const images=sign?.ads || ["","",""];
+  const key=JSON.stringify([sign?.entityIndex,saved,images]);
+  const {draft,ads}=local?.key===key ? local : {draft:saved,ads:images};
+  const adDirty=ads.some((a,i)=>a!==(images[i]||""));
+  const dirty=draft!==saved || adDirty;
+  const ok=!draft || valid(decode(draft));
+  return {draft,ads,dirty,ok,key,
+    setDraft:(value:string)=>change({key,draft:value,ads}),
+    setAds:(value:string[])=>change({key,draft,ads:value}),
+    apply:()=>{
+      if (!ok) return;
+      if (draft!==saved) dbActions.setPanels(draft);
+      if (adDirty) dbActions.setAds(ads[0],ads[1],ads[2]);
+    }};
+}
+
+export function BoardModules({sign,edit,files,onRoute,image,layout}:{layout?:ReturnType<typeof boardDraft>;image?:string;sign:SelectedSignDto;edit:boolean;files:string[];onRoute:(r:TransitRowDto)=>void}) {
+  const {draft,setDraft,ads,setAds,dirty}=layout || boardDraft(sign,null,()=>{});
   const [id,select]=useState(1);
   const [slot,setSlot]=useState(0);
   const [drag,setDrag]=useState<number[]|null>(null);
-  const [ads,setAds]=useState(sign.ads || ["","",""]);
   const info=sign.infoBoard;
   const raw=draft || layouts[sign.size===0?0:1];
   const boxes=decode(raw);
@@ -169,8 +187,7 @@ export function BoardModules({sign,edit,files,onRoute,image}:{image?:string;sign
   const platform=raw[0]==="P" || (auto && !!sign.autoSingle);
   const subtitle=sign.headerSubtitle || (auto?sign.stationProfile:"");
   const ok=valid(boxes);
-  const dirty=draft!==saved || ads.some((a,i)=>a!==(sign.ads?.[i]||""));
-  const limit=[2,5,6,8][sign.size] || 2;
+  const limit=[2,5,6,8][boardLayoutSize(sign.size)] || 2;
   const capacity=platform?1:Math.max(1,Math.min(limit,Math.floor(limit*boxes[1][3]/14)));
   function update(b:Box) {
     setDraft(encode(raw[0],boxes.map((v,i)=>i===id?b:v)));
@@ -181,16 +198,16 @@ export function BoardModules({sign,edit,files,onRoute,image}:{image?:string;sign
   const chip=(text:string,active:boolean,action:()=>void)=><button key={text} className={active?s.chipBtn+" "+s.chipBtnActive:s.chipBtn} onClick={action}>{text}</button>;
   const theme=[sign.headerBgColor,sign.bgColor,sign.scrollBgColor,"#23445a"];
   const ink=[sign.headerTextColor,sign.primaryColor,sign.scrollTextColor,"#c0e7ff"];
-  const title=info?.customStationName || info?.stationName || "待绑定站点";
-  const label=[title, "线路",sign.scrollNotice || "公告",(sign.layoutPreset===4?activeAds:ads.filter(Boolean)).join("  /  ") || "选择 PNG"];
+  const title=info?.customStationName || info?.stationName || tr("待绑定站点","Select a stop");
+  const label=[title, tr("线路","Lines"),sign.scrollNotice || tr("公告","Notice"),(sign.layoutPreset===4?activeAds:ads.filter(Boolean)).join("  /  ") || tr("选择 PNG","Select PNG")];
   const selected=boxes[id];
   const snapshot=!dirty && image;
-  const geometry={height:sign.size===3?"396rem":sign.size===2?"188rem":"208rem",width:sign.size===3?"198rem":"100%"};
-  const preview=snapshot && <img className={s.snapshot} src={snapshot} alt="标牌预览"/>;
+  const geometry={height:sign.size===3?"396rem":boardLayoutSize(sign.size)===2?"188rem":"208rem",width:sign.size===3?"198rem":"100%"};
+  const preview=snapshot && <img className={s.snapshot} src={snapshot} alt={tr("标牌预览","Sign preview")}/>;
   return <>
-    {edit && !draft && (preview ? <div className={s.moduleCanvas} style={geometry}>{preview}</div> : <DockPreview sign={sign} onArm={()=>{}} onRoute={onRoute}/>)}
+    {edit && !draft && (preview ? <div className={s.moduleCanvas} style={{...geometry,...previewFrame(sign)}}>{preview}</div> : <DockPreview sign={sign} onArm={()=>{}} onRoute={onRoute}/>)}
     {(draft || !edit) && <>
-      <div className={s.moduleCanvas} style={snapshot?geometry:{backgroundColor:sign.bgColor,height:portrait?"448rem":sign.size===3?"312rem":"208rem",width:portrait?"224rem":sign.size===3?"156rem":"100%"}}
+      <div className={s.moduleCanvas} style={{...previewFrame(sign),...snapshot?geometry:{backgroundColor:sign.bgColor,height:portrait?"448rem":sign.size===3?"312rem":"208rem",width:portrait?"224rem":sign.size===3?"156rem":"100%"}}}
         onMouseMove={e=>{
           if (!drag) return;
           const rect=e.currentTarget.getBoundingClientRect();
@@ -208,20 +225,22 @@ export function BoardModules({sign,edit,files,onRoute,image}:{image?:string;sign
               <span className={s.moduleHeaderMain}>{title}</span>
               {subtitle && <span className={s.moduleHeaderSub}>{subtitle}</span>}
             </div>:i!==1?<div className={s.moduleSingleLine}>{label[i]}</div>:
-              !info?.rows.length?snapshot?null:<div className={s.clip}>{info?.emptyPrompt || "暂无线路"}</div>:
-              previewRows(sign,capacity).map((row,j)=><button className={s.moduleLine} key={j} style={{opacity:snapshot?0:1,color:rowInk(sign,row),fontSize:platform?"17rem":"11rem"}}
+              !info?.rows.length?snapshot?null:<div className={s.clip}>{info?.emptyPrompt || tr("暂无线路","No services")}</div>:
+              previewRows(sign,capacity).map((row,j,visible)=>{
+                const {color,backgroundColor,secondary,light}=rowPaint(sign,row,j,visible.length);
+                return <button className={s.moduleLine} key={j} style={{opacity:snapshot?0:1,color,backgroundColor,fontSize:platform?"17rem":"11rem"}}
                 onClick={()=>{if(!edit)onRoute(row);}}>
-                {portrait ? <PortraitQueue row={row} sign={sign} compact/> : platform ? <div className={s.modulePlatform}>
+                {portrait ? <PortraitQueue row={row} secondary={secondary} compact/> : platform ? <div className={s.modulePlatform}>
                   <div className={s.modulePlatformTop}>
                     <span className={s.modulePlatformCode} style={{borderLeftColor:row.color}}>{row.line}</span>
-                    <span className={s.modulePlatformStatus}>{row.status}</span>
+                    <span className={s.modulePlatformStatus}>{statusLabel(row.status)}</span>
                   </div>
                   {platformRoute(row.dest,w,sign.size===3)}
-                  {w>=14 && (sign.size===1 || sign.size===2) && row.portraitNext && <div className={s.moduleSingleLine}>{"下一站："+row.portraitNext}</div>}
+                  {w>=14 && isWideBoard(sign.size) && row.portraitNext && <div className={s.moduleSingleLine}>{tr("下一站：","Next:")+row.portraitNext}</div>}
                 </div> : sign.size===3 ? <div className={s.modulePortrait}>
                   <div className={s.modulePlatformTop}>
                     <span className={s.moduleCode} style={{borderLeftColor:row.color}}>{row.line}</span>
-                    <span className={s.moduleStatus}>{row.status}</span>
+                    <span className={s.moduleStatus}>{statusLabel(row.status)}</span>
                   </div>
                   <div className={s.moduleDest}>{hallRoute(row.dest,row.status,w,true)}</div>
                   {w>=14 && (h*15.6-4)/Math.min(info.rows.length,capacity)>=34 &&
@@ -230,26 +249,26 @@ export function BoardModules({sign,edit,files,onRoute,image}:{image?:string;sign
                       const next=row.upcoming?.trim() || "";
                       const both=!!(prev && next);
                       return <div className={s.moduleStops}>
-                        {prev && <span className={s.moduleStop} style={{color:sign.lightBackground?"#9e1616":"#ff655e"}}>{portraitStop(prev,w,both)}</span>}
-                        {next && <span className={s.moduleStop} style={{color:sign.lightBackground?"#005e31":"#43ec90"}}>{portraitStop(next,w,both)}</span>}
+                        {prev && <span className={s.moduleStop} style={{color:light?"#9b0f0f":"#ff655e"}}>{portraitStop(prev,w,both)}</span>}
+                        {next && <span className={s.moduleStop} style={{color:light?"#005e31":"#43ec90"}}>{portraitStop(next,w,both)}</span>}
                       </div>;
                     })()}
                 </div> : <>
                 <span className={s.moduleCode} style={{borderLeftColor:row.color}}>{row.line}</span>
                 <div className={s.moduleMain}>
                   <div className={s.moduleDest}>{hallRoute(row.dest,row.status,w,false)}</div>
-                  {sign.size!==0 && w>=14 && row.portraitNext ? <div className={s.moduleSingleLine}>{"下一站："+row.portraitNext}</div> : sign.size!==0 && h*10/Math.min(info.rows.length,capacity)>=30 &&
+                  {sign.size!==0 && w>=14 && row.portraitNext ? <div className={s.moduleSingleLine}>{tr("下一站：","Next:")+row.portraitNext}</div> : sign.size!==0 && h*10/Math.min(info.rows.length,capacity)>=30 &&
                     (row.passed || row.upcoming) && <div className={s.moduleStops}>
-                    <span className={s.moduleStop} style={{color:sign.layoutPreset===4?rowInk(sign,row,true):sign.lightBackground?"#9e1616":"#ff655e"}}>{row.passed}</span>
-                    <span className={s.moduleStop} style={{color:sign.layoutPreset===4?rowInk(sign,row,true):sign.lightBackground?"#005e31":"#43ec90"}}>{row.upcoming}</span>
+                    <span className={s.moduleStop} style={{color:sign.layoutPreset===4?secondary:light?"#9b0f0f":"#ff655e"}}>{row.passed}</span>
+                    <span className={s.moduleStop} style={{color:sign.layoutPreset===4?secondary:light?"#005e31":"#43ec90"}}>{row.upcoming}</span>
                   </div>}
-                </div><span className={s.moduleStatus}>{row.status}</span></>}
-              </button>)}
+                </div><span className={s.moduleStatus}>{statusLabel(row.status)}</span></>}
+              </button>})}
           </div>)}
       </div>
     </>}
     {edit && <div className={s.btnGroup}>
-      {["车站自动","站台单班","门厅多行"].map((name,i)=>{
+      {[tr("车站自动","Auto"),tr("站台单班","Platform"),tr("门厅多行","Concourse")].map((name,i)=>{
         const kind="APH"[i];
         return chip(name,draft[0]===kind,()=>{
           // Keep custom geometry, including the ad panel, when changing service mode.
@@ -258,10 +277,10 @@ export function BoardModules({sign,edit,files,onRoute,image}:{image?:string;sign
           select(1);
         });
       })}
-      {chip("原排版",!draft,()=>setDraft(""))}
+      {chip(tr("原排版","Classic"),!draft,()=>setDraft(""))}
     </div>}
     {edit && <div className={s.btnGroup}>
-      {["右侧广告","底部广告","无广告"].map((name,i)=>{
+      {[tr("右侧广告","Side ad"),tr("底部广告","Bottom ad"),tr("无广告","No ads")].map((name,i)=>{
         const kind=draft[0] || "H";
         const geometry=layouts[i===2?(kind==="P"?0:1):i+2].slice(1);
         return chip(name,draft===kind+geometry,()=>{
@@ -270,32 +289,23 @@ export function BoardModules({sign,edit,files,onRoute,image}:{image?:string;sign
         });
       })}
     </div>}
-    {edit && <div className={s.btnGroup}>
-      <button className={s.miniBtn} disabled={!dirty || (!!draft&&!ok)} onClick={()=>{
-        if(draft&&!ok)return;
-        if(draft!==saved)dbActions.setPanels(draft);
-        if(ads.some((a,i)=>a!==(sign.ads?.[i]||"")))dbActions.setAds(ads[0],ads[1],ads[2]);
-      }}>应用分区</button>
-      <button className={s.miniBtn} onClick={()=>{setDraft(saved);setAds(sign.ads||["","",""]);}}>撤销草稿</button>
-      {dirty && <span className={s.note}>草稿尚未应用</span>}
-    </div>}
     {draft && edit && <>
-        <div className={s.note}>{ok?(auto?(sign.stationProfile||"待识别")+" · ":"")+(platform?"单班大字":"最多 "+capacity+" 行")+" · 拖动分区或按下方按钮微调，每格 5%":"分区重叠，请移开或缩小后应用"}</div>
-        <div className={s.btnGroup}>{names.map((name,i)=>chip(name,id===i,()=>select(i)))}</div>
+        <div className={s.note}>{ok?(auto?(sign.stationProfile||tr("待识别","Detecting"))+" · ":"")+(platform?tr("单班大字","Single service"):tr("最多","Up to ")+capacity+tr("行"," rows "))+tr("· 拖动分区或按下方按钮微调，每格 5%","· Drag or adjust in 5% steps"):tr("分区重叠，请移开或缩小后应用","Move or shrink overlapping panels.")}</div>
+        <div className={s.btnGroup}>{names().map((name,i)=>chip(name,id===i,()=>select(i)))}</div>
         <div className={s.stepGroup}>
-          {selected.length>0 && ["横","纵","宽","高"].map((name,k)=><div key={name} className={s.moduleStep}>
+          {selected.length>0 && [tr("横","X"),tr("纵","Y"),tr("宽","W"),tr("高","H")].map((name,k)=><div key={name} className={s.moduleStep}>
             <button onClick={()=>update(selected.map((v,j)=>j===k?Math.max(k<2?0:id===1?(k===2?11:10):k===2?4:2,v-1):v))}>−</button>
             <span>{name+" "+selected[k]}</span><button onClick={()=>update(selected.map((v,j)=>j===k?Math.min(20-selected[(k+2)%4],v+1):v))}>+</button>
           </div>)}
-          {id!==1 && chip(selected.length?"隐藏":"添加",false,()=>update(selected.length?[]:id===3?[14,4,6,14]:id===2?[0,18,20,2]:[0,0,20,4]))}
+          {id!==1 && chip(selected.length?tr("隐藏","Hide"):tr("添加","Add"),false,()=>update(selected.length?[]:id===3?[14,4,6,14]:id===2?[0,18,20,2]:[0,0,20,4]))}
         </div>
         {id===3 && selected.length>0 && <>
-          <div className={s.note}>把 PNG 放入 Backgrounds，在「自定义资源」刷新。应用后预览广告，轮播跳过空位。</div>
-          <div className={s.note}>{`停留 ${[8,5,12][sign.pageSpeed||0]} 秒 · 轮播页调速 · 底图与广告共用，立即生效`}</div>
-          <div className={s.btnGroup}>{["裁切铺满","拉伸填充","完整显示"].map((name,i)=>chip(name,(sign.pngFitMode||0)===i,()=>dbActions.setPngFitMode(i)))}</div>
-          <div className={s.btnGroup}>{ads.map((a,i)=>chip((i+1)+" · "+(a||"空"),i===slot,()=>setSlot(i)))}</div>
+          <div className={s.note}>{tr("把 PNG 放入 Backgrounds，在「自定义资源」刷新。应用后预览广告，轮播跳过空位。","Add PNGs to Backgrounds and refresh Assets. Apply to preview. Empty slots are skipped.")}</div>
+          <div className={s.note}>{tr(`停留 ${[8,5,12][sign.pageSpeed||0]} 秒 · 轮播页调速 · 底图与广告共用，立即生效`,`Interval ${[8,5,12][sign.pageSpeed||0]} s · Change speed in Pages. Fit applies to backgrounds and ads.`)}</div>
+          <div className={s.btnGroup}>{[tr("裁切铺满","Cover"),tr("拉伸填充","Stretch"),tr("完整显示","Fit")].map((name,i)=>chip(name,(sign.pngFitMode||0)===i,()=>dbActions.setPngFitMode(i)))}</div>
+          <div className={s.btnGroup}>{ads.map((a,i)=>chip((i+1)+" · "+(a||tr("空","Empty")),i===slot,()=>setSlot(i)))}</div>
           <div className={s.btnGroup}>
-            {chip("清除此位",false,()=>chooseAd(""))}
+            {chip(tr("清除此位","Clear slot"),false,()=>chooseAd(""))}
             {files.filter(Boolean).map(f=>chip(f,ads[slot]===f,()=>chooseAd(f)))}</div>
         </>}
     </>}

@@ -14,8 +14,36 @@ namespace DynamicBoard.Rendering
         public readonly List<int> Triangles = new List<int>();
     }
 
+    // Split supports are only needed for adjusted signs. One set per mesh style,
+    // regardless of the number of signs or the continuous drag distance.
+    internal sealed class AdjustableStand
+    {
+        public readonly Mesh Body;
+        public readonly Mesh Posts;
+        public readonly Mesh Foot;
+        public readonly float PostTop;
+        public readonly float PostHeight;
+
+        public AdjustableStand(Mesh body, Mesh posts, Mesh foot)
+        {
+            Body = body;
+            Posts = posts;
+            Foot = foot;
+            PostTop = posts.bounds.max.y;
+            PostHeight = posts.bounds.size.y;
+        }
+
+        public void Dispose()
+        {
+            if (Body != null) UnityEngine.Object.Destroy(Body);
+            if (Posts != null) UnityEngine.Object.Destroy(Posts);
+            if (Foot != null) UnityEngine.Object.Destroy(Foot);
+        }
+    }
+
     public sealed class BoardMeshSet
     {
+        internal AdjustableStand Adjustable;
         public Mesh FrameMesh;
         public Mesh HousingOnlyMesh;
         public Mesh ScreenMesh;
@@ -24,6 +52,7 @@ namespace DynamicBoard.Rendering
 
         public void Dispose()
         {
+            Adjustable?.Dispose();
             if (FrameMesh != null) UnityEngine.Object.Destroy(FrameMesh);
             if (HousingOnlyMesh != null) UnityEngine.Object.Destroy(HousingOnlyMesh);
             if (ScreenMesh != null) UnityEngine.Object.Destroy(ScreenMesh);
@@ -45,6 +74,7 @@ namespace DynamicBoard.Rendering
     public struct SuspendedCeilingLayout
     {
         public bool IsSloped;
+        public float MinimumExtension;
         public float CeilingToCenter;
         public float SlopeX;
         public float SlopeZ;
@@ -66,6 +96,7 @@ namespace DynamicBoard.Rendering
 
     public sealed class FingerpostMeshSet
     {
+        internal AdjustableStand Adjustable;
         public Mesh PoleMesh;
         public Mesh ArmFrameMesh;
         public Mesh ArmFaceRightTipMesh; // +X face: tip (+Z) is on viewer's RIGHT
@@ -73,6 +104,7 @@ namespace DynamicBoard.Rendering
 
         public void Dispose()
         {
+            Adjustable?.Dispose();
             if (PoleMesh != null) UnityEngine.Object.Destroy(PoleMesh);
             if (ArmFrameMesh != null) UnityEngine.Object.Destroy(ArmFrameMesh);
             if (ArmFaceRightTipMesh != null) UnityEngine.Object.Destroy(ArmFaceRightTipMesh);
@@ -109,6 +141,18 @@ namespace DynamicBoard.Rendering
         private const float SuspendedMinHousingClearance = 0.05f;
         private const float SuspendedMinRodLength = 0.08f;
 
+        public static float MinSupportExtension(SignMode mode, BoardSize size, MountType mount,
+            bool showFrame, Quaternion rotation, Vector3 surfaceNormal)
+        {
+            // The sixth sign arm must still have at least two metres of clearance.
+            if (mode == SignMode.StreetFingerpost) return -.10f;
+            if (size == BoardSize.Totem || mount == MountType.WallMounted) return 0f;
+            if (mount == MountType.Freestanding) return -SignLogicHelpers.BoardScale(size);
+            if (mount != MountType.Suspended) return 0f;
+            bool sloped = TryComputeSuspendedLocalSlope(rotation, surfaceNormal, out var localN, out float sx, out float sz);
+            return ComputeSuspendedDimensions(size, showFrame, sloped, localN, sx, sz).MinimumExtension;
+        }
+
         private static float GetNonStandingBezel(BoardSize size, bool showFrame)
         {
             if (!showFrame) return 0f;
@@ -138,9 +182,11 @@ namespace DynamicBoard.Rendering
         /// </summary>
         public static float GetSuspendedCeilingOffset(BoardSize size, bool showFrame)
         {
-            Vector2 dims = GetBoardDimensions(size);
-            float bezel = GetNonStandingBezel(size, showFrame);
-            return dims.y * 0.5f + bezel + SuspendedRodHeight + SuspendedFlangeHeight * 0.5f;
+            BoardSize basis = SignLogicHelpers.BoardLayoutSize(size);
+            Vector2 dims = GetBoardDimensions(basis);
+            float bezel = GetNonStandingBezel(basis, showFrame);
+            return (dims.y * 0.5f + bezel + SuspendedRodHeight + SuspendedFlangeHeight * 0.5f)
+                * SignLogicHelpers.BoardScale(size);
         }
 
         /// <summary>
@@ -216,11 +262,12 @@ namespace DynamicBoard.Rendering
             BoardSize size,
             bool showFrame,
             Quaternion boardRotation,
-            Vector3 worldSurfaceNormal)
+            Vector3 worldSurfaceNormal,
+            float extension = 0f)
         {
             bool isSloped = TryComputeSuspendedLocalSlope(
                 boardRotation, worldSurfaceNormal, out Vector3 localN, out float sx, out float sz);
-            return BuildSuspendedCeilingLayout(size, showFrame, isSloped, localN, sx, sz);
+            return BuildSuspendedCeilingLayout(size, showFrame, isSloped, localN, sx, sz, extension);
         }
 
         internal static SuspendedCeilingLayout ComputeSuspendedCeilingLayoutFromLocalSlope(
@@ -239,8 +286,31 @@ namespace DynamicBoard.Rendering
             bool isSloped,
             Vector3 localN,
             float sx,
-            float sz)
+            float sz,
+            float extension = 0f)
         {
+            var layout = ComputeSuspendedDimensions(size, showFrame, isSloped, localN, sx, sz, extension);
+            Quaternion flangeRot = isSloped ? Quaternion.FromToRotation(Vector3.up, -localN) : Quaternion.identity;
+            Vector3 flangeScale = Vector3.one * SignLogicHelpers.BoardScale(size);
+            layout.FlangeRotation = flangeRot;
+            layout.LeftRodLocalMatrix = Matrix4x4.TRS(
+                new Vector3(-layout.RodOffsetX, layout.TopOfBoxY, layout.RodZ), Quaternion.identity,
+                new Vector3(layout.RodThickness, layout.LeftRodHeight, layout.RodThickness));
+            layout.RightRodLocalMatrix = Matrix4x4.TRS(
+                new Vector3(layout.RodOffsetX, layout.TopOfBoxY, layout.RodZ), Quaternion.identity,
+                new Vector3(layout.RodThickness, layout.RightRodHeight, layout.RodThickness));
+            layout.LeftFlangeLocalMatrix = Matrix4x4.TRS(layout.LeftFlangeTopCenter, flangeRot, flangeScale);
+            layout.RightFlangeLocalMatrix = Matrix4x4.TRS(layout.RightFlangeTopCenter, flangeRot, flangeScale);
+            return layout;
+        }
+
+        // Contact geometry in local space, independent of Unity's native matrix functions.
+        internal static SuspendedCeilingLayout ComputeSuspendedDimensions(
+            BoardSize size, bool showFrame, bool isSloped, Vector3 localN, float sx, float sz,
+            float extension = 0f)
+        {
+            float scale = SignLogicHelpers.BoardScale(size);
+            size = SignLogicHelpers.BoardLayoutSize(size);
             Vector2 dims = GetBoardDimensions(size);
             float halfW = dims.x * 0.5f;
             float halfH = dims.y * 0.5f;
@@ -258,27 +328,37 @@ namespace DynamicBoard.Rendering
             float absSz = Mathf.Abs(sz);
             float rodTopInset = Mathf.Max(SuspendedFlangeHeight * 0.5f, rodThickness * 0.5f * (absSx + absSz));
 
-            float ceilingToCenter = cFlat;
-            if (isSloped)
-            {
-                float minZTerm = Mathf.Min(sz * (-screenClearance), sz * (depth + screenClearance));
-                float cHousing = topOfBox + SuspendedMinHousingClearance + absSx * outerHalfW - minZTerm;
-                float cRod = topOfBox + SuspendedMinRodLength + rodTopInset + absSx * rodOffsetX - sz * rodZ;
-                ceilingToCenter = Mathf.Max(cFlat, Mathf.Max(cHousing, cRod));
-            }
+            float minZTerm = Mathf.Min(sz * (-screenClearance), sz * (depth + screenClearance));
+            float cHousing = topOfBox + SuspendedMinHousingClearance + absSx * outerHalfW - minZTerm;
+            float cRod = topOfBox + SuspendedMinRodLength + rodTopInset + absSx * rodOffsetX - sz * rodZ;
+            float minimum = Mathf.Max(cHousing, cRod);
+            float ceilingToCenter = Mathf.Max(cFlat, minimum);
+            float minimumExtension = (minimum - ceilingToCenter) * scale;
+            // Extension is in world metres, independent of XL/XXL model scale.
+            ceilingToCenter += Mathf.Clamp(extension, minimumExtension, 50f) / scale;
 
             float yCeilLeft = ceilingToCenter + sx * (-rodOffsetX) + sz * rodZ;
             float yCeilRight = ceilingToCenter + sx * (+rodOffsetX) + sz * rodZ;
             float leftRodHeight = Mathf.Max(SuspendedMinRodLength, (yCeilLeft - rodTopInset) - topOfBox);
             float rightRodHeight = Mathf.Max(SuspendedMinRodLength, (yCeilRight - rodTopInset) - topOfBox);
 
-            Quaternion flangeRot = isSloped ? Quaternion.FromToRotation(Vector3.up, -localN) : Quaternion.identity;
+            // Slope angles do not change with scale. Transform positions and lengths only.
+            ceilingToCenter *= scale;
+            topOfBox *= scale;
+            rodOffsetX *= scale;
+            rodZ *= scale;
+            rodThickness *= scale;
+            leftRodHeight *= scale;
+            rightRodHeight *= scale;
+            yCeilLeft *= scale;
+            yCeilRight *= scale;
             Vector3 leftFlangeTop = new Vector3(-rodOffsetX, yCeilLeft, rodZ);
             Vector3 rightFlangeTop = new Vector3(+rodOffsetX, yCeilRight, rodZ);
 
             return new SuspendedCeilingLayout
             {
                 IsSloped = isSloped,
+                MinimumExtension = minimumExtension,
                 CeilingToCenter = ceilingToCenter,
                 SlopeX = sx,
                 SlopeZ = sz,
@@ -290,18 +370,7 @@ namespace DynamicBoard.Rendering
                 RightRodHeight = rightRodHeight,
                 LocalCeilingNormal = localN,
                 LeftFlangeTopCenter = leftFlangeTop,
-                RightFlangeTopCenter = rightFlangeTop,
-                FlangeRotation = flangeRot,
-                LeftRodLocalMatrix = Matrix4x4.TRS(
-                    new Vector3(-rodOffsetX, topOfBox, rodZ),
-                    Quaternion.identity,
-                    new Vector3(rodThickness, leftRodHeight, rodThickness)),
-                RightRodLocalMatrix = Matrix4x4.TRS(
-                    new Vector3(+rodOffsetX, topOfBox, rodZ),
-                    Quaternion.identity,
-                    new Vector3(rodThickness, rightRodHeight, rodThickness)),
-                LeftFlangeLocalMatrix = Matrix4x4.TRS(leftFlangeTop, flangeRot, Vector3.one),
-                RightFlangeLocalMatrix = Matrix4x4.TRS(rightFlangeTop, flangeRot, Vector3.one)
+                RightFlangeTopCenter = rightFlangeTop
             };
         }
 
@@ -333,11 +402,11 @@ namespace DynamicBoard.Rendering
 
         public static Vector2 GetBoardDimensions(BoardSize size)
         {
-            switch (size)
+            switch (SignLogicHelpers.BoardLayoutSize(size))
             {
                 case BoardSize.Small:  return new Vector2(1.20f, 0.70f);
                 case BoardSize.Medium: return new Vector2(2.00f, 1.12f);
-                case BoardSize.Large:  return new Vector2(3.60f, 1.80f);
+                case BoardSize.Large:  return new Vector2(SignLogicHelpers.LargeBoardWidth, 1.80f) * SignLogicHelpers.BoardScale(size);
                 case BoardSize.Totem:  return new Vector2(0.92f, 2.00f);
                 default:               return new Vector2(2.00f, 1.12f);
             }
@@ -345,8 +414,8 @@ namespace DynamicBoard.Rendering
 
         public static float GetRoundedCornerRadius(BoardSize size)
         {
-            Vector2 dims = GetBoardDimensions(size);
-            return Mathf.Clamp(Mathf.Min(dims.x, dims.y) * 0.14f, 0.07f, 0.18f);
+            Vector2 dims = GetBoardDimensions(SignLogicHelpers.BoardLayoutSize(size));
+            return Mathf.Clamp(Mathf.Min(dims.x, dims.y) * 0.14f, 0.07f, 0.18f) * SignLogicHelpers.BoardScale(size);
         }
 
         public static FingerpostMeshSet CreateFingerpostMeshes(StreetArmShape shape = StreetArmShape.ArrowTip)
@@ -390,6 +459,34 @@ namespace DynamicBoard.Rendering
             };
         }
 
+        internal static AdjustableStand CreateAdjustablePole()
+        {
+            var body = new RawMeshData();
+            var posts = new RawMeshData();
+            var foot = new RawMeshData();
+            BuildPoleParts(body, posts, foot);
+            return new AdjustableStand(BuildMesh("DynamicBoard_PoleCap", body), BuildMesh("DynamicBoard_Shaft", posts),
+                BuildMesh("DynamicBoard_PoleFoot", foot));
+        }
+
+        private static void BuildPoleParts(RawMeshData cap, RawMeshData posts, RawMeshData foot)
+        {
+            AddCylinder(foot, 0f, 0.12f, PoleRadius * 1.65f, 16);
+            AddCylinder(posts, 0.12f, PoleHeight - 0.03f, PoleRadius, 16);
+            AddCylinder(cap, PoleHeight - 0.03f, PoleHeight, PoleRadius * 1.15f, 16);
+        }
+
+        internal static AdjustableStand CreateAdjustableStand(BoardSize size, StandStyle style)
+        {
+            var key = SignLogicHelpers.CreateBoardMeshKey(size, MountType.Freestanding, PanelShape.Rectangle, true, style);
+            var posts = new RawMeshData();
+            var foot = new RawMeshData();
+            BuildInfoBoardGeometryData(key, false, out var body, out _, out _, out _, posts, foot);
+            // The lightbox totem has one solid plinth and no separate foot.
+            return new AdjustableStand(BuildMesh("DynamicBoard_StandBody", body), BuildMesh("DynamicBoard_Posts", posts),
+                foot.Vertices.Count > 0 ? BuildMesh("DynamicBoard_Foot", foot) : null);
+        }
+
         /// <summary>
         /// Pure CPU geometry builder for all 3 street fingerpost shapes (testable outside Unity graphics runtime).
         /// </summary>
@@ -403,9 +500,7 @@ namespace DynamicBoard.Rendering
             StreetArmShape norm = SignLogicHelpers.NormalizeStreetArmShape((int)shape);
 
             poleData = new RawMeshData();
-            AddCylinder(poleData, 0f, 0.12f, PoleRadius * 1.65f, 16);
-            AddCylinder(poleData, 0.12f, PoleHeight - 0.03f, PoleRadius, 16);
-            AddCylinder(poleData, PoleHeight - 0.03f, PoleHeight, PoleRadius * 1.15f, 16);
+            BuildPoleParts(poleData, poleData, poleData);
 
             armFrameData = new RawMeshData();
             float halfH = ArmHeight * 0.5f;
@@ -450,11 +545,18 @@ namespace DynamicBoard.Rendering
             out RawMeshData frameData,
             out RawMeshData screenData,
             out Vector3 boundsCenter,
-            out Vector3 boundsSize)
+            out Vector3 boundsSize,
+            RawMeshData separatePosts = null,
+            RawMeshData separateFoot = null)
         {
             frameData = new RawMeshData();
             screenData = new RawMeshData();
 
+            // Build the exact L mesh first, including its stand, bezel and mounting hardware.
+            float scale = SignLogicHelpers.BoardScale(key.Size);
+            if (scale != 1f)
+                key = new SignLogicHelpers.BoardMeshKey(SignLogicHelpers.BoardLayoutSize(key.Size),
+                    key.Mount, key.PanelShape, key.ShowFrame, key.StandStyle);
             Vector2 dims = GetBoardDimensions(key.Size);
             float w = dims.x;
             float h = dims.y;
@@ -555,6 +657,8 @@ namespace DynamicBoard.Rendering
             }
             else if (isStanding)
             {
+                var posts = separatePosts ?? frameData;
+                var foot = separateFoot ?? frameData;
                 bool ultraSlim = key.StandStyle == StandStyle.UltraSlim;
                 if (key.Size == BoardSize.Totem)
                 {
@@ -563,17 +667,17 @@ namespace DynamicBoard.Rendering
                         // Sleek recessed dual risers + razor-thin architectural steel footplate
                         float footH = 0.035f;
                         float riserH = Mathf.Max(0.05f, (centerY - halfH - bezel) - footH);
-                        AddBox(frameData,
+                        AddBox(foot,
                             new Vector3(0f, footH * 0.5f, depth * 0.5f),
                             new Vector3(w * 0.86f, footH, 0.22f));
                         float riserX = w * 0.30f;
-                        AddCylinderAt(frameData, -riserX, depth * 0.5f, footH, footH + riserH, 0.020f, 12);
-                        AddCylinderAt(frameData, +riserX, depth * 0.5f, footH, footH + riserH, 0.020f, 12);
+                        AddCylinderAt(posts, -riserX, depth * 0.5f, footH, footH + riserH, 0.020f, 12);
+                        AddCylinderAt(posts, +riserX, depth * 0.5f, footH, footH + riserH, 0.020f, 12);
                     }
                     else
                     {
                         // Substantial Lightbox monolithic plinth + top crown cap
-                        AddBox(frameData,
+                        AddBox(posts,
                             new Vector3(0f, 0.08f, depth * 0.5f),
                             new Vector3(w + bezel * 2.8f, 0.16f, depth + 0.14f));
                         AddBox(frameData,
@@ -589,23 +693,23 @@ namespace DynamicBoard.Rendering
                     {
                         // Ultra-slim cylindrical tubular legs + minimalist circular foot discs
                         float legR = 0.022f;
-                        AddCylinderAt(frameData, -postOffsetX, depth * 0.5f, 0.02f, postTopY, legR, 12);
-                        AddCylinderAt(frameData, +postOffsetX, depth * 0.5f, 0.02f, postTopY, legR, 12);
-                        AddCylinderAt(frameData, -postOffsetX, depth * 0.5f, 0f, 0.02f, 0.068f, 14);
-                        AddCylinderAt(frameData, +postOffsetX, depth * 0.5f, 0f, 0.02f, 0.068f, 14);
+                        AddCylinderAt(posts, -postOffsetX, depth * 0.5f, 0.02f, postTopY, legR, 12);
+                        AddCylinderAt(posts, +postOffsetX, depth * 0.5f, 0.02f, postTopY, legR, 12);
+                        AddCylinderAt(foot, -postOffsetX, depth * 0.5f, 0f, 0.02f, 0.068f, 14);
+                        AddCylinderAt(foot, +postOffsetX, depth * 0.5f, 0f, 0.02f, 0.068f, 14);
                     }
                     else
                     {
                         // Heavy architectural Lightbox twin structural columns + weighted plinth
                         float colW = key.Size == BoardSize.Large ? 0.11f : 0.085f;
                         float colD = Mathf.Min(depth * 0.72f, 0.13f);
-                        AddBox(frameData,
+                        AddBox(posts,
                             new Vector3(-postOffsetX, postTopY * 0.5f, depth * 0.5f),
                             new Vector3(colW, postTopY, colD));
-                        AddBox(frameData,
+                        AddBox(posts,
                             new Vector3(+postOffsetX, postTopY * 0.5f, depth * 0.5f),
                             new Vector3(colW, postTopY, colD));
-                        AddBox(frameData,
+                        AddBox(foot,
                             new Vector3(0f, 0.03f, depth * 0.5f),
                             new Vector3(w * 0.94f, 0.06f, Mathf.Max(0.34f, depth + 0.14f)));
                     }
@@ -649,6 +753,17 @@ namespace DynamicBoard.Rendering
             float boundsCenterY = isStanding ? totalH * 0.5f : 0f;
             boundsCenter = new Vector3(0f, boundsCenterY, depth * 0.5f);
             boundsSize = new Vector3(w + bezel * 2f, totalH, depth + 0.14f);
+            if (scale != 1f)
+            {
+                for (int i = 0; i < frameData.Vertices.Count; i++) frameData.Vertices[i] *= scale;
+                for (int i = 0; i < screenData.Vertices.Count; i++) screenData.Vertices[i] *= scale;
+                if (separatePosts != null)
+                    for (int i = 0; i < separatePosts.Vertices.Count; i++) separatePosts.Vertices[i] *= scale;
+                if (separateFoot != null)
+                    for (int i = 0; i < separateFoot.Vertices.Count; i++) separateFoot.Vertices[i] *= scale;
+                boundsCenter *= scale;
+                boundsSize *= scale;
+            }
         }
 
         /// <summary>

@@ -1,6 +1,19 @@
 import { bindValue, trigger } from "cs2/api";
 
 const GROUP = "dynamicBoard";
+export const englishUI$ = bindValue<boolean>(GROUP,"englishUI",false);
+let english = false;
+export const setLanguage = (v:boolean) => { english=v; };
+export const tr = (zh:string,en:string) => english ? en : zh;
+const labels:Record<string,string> = {
+  "极简暗黑":"Minimal dark","瑞士白牌":"Swiss white","轨交蓝白":"Metro blue","城际绿白":"Intercity green",
+  "琥珀点阵":"Amber LED","搪瓷米白":"Ivory enamel","国铁":"China","德国":"Germany","法国":"France","意大利":"Italy",
+  "站台":"Platform","门厅":"Hall","自动":"Auto","站台小牌":"Platform","门厅大牌":"Hall",
+  "正在上下客":"Boarding","即将进站":"Arriving","运行中":"En route","已出站":"Departed","暂无班次":"No service"
+};
+export const presetLabel = (p:PresetSummaryDto) => !english || !p.isBuiltIn ? p.name :
+  p.name.split(/\s*·\s*/).map(k=>labels[k]||k).join(" · ");
+export const statusLabel = (v:string) => english ? labels[v]||v : v;
 
 const windowsFontLabels: Record<string, string> = {
   "msyh.ttc": "微软雅黑", "Deng.ttf": "等线", "simhei.ttf": "黑体",
@@ -10,17 +23,20 @@ const windowsFontLabels: Record<string, string> = {
 };
 
 export function fontLabel(value: string): string {
-  if (!value || value === "Default") return "默认字体";
+  if (!value || value === "Default") return tr("默认字体","Default");
+  if (english && value.startsWith("win:")) return ({ "msyh.ttc":"Microsoft YaHei", "Deng.ttf":"DengXian", "simhei.ttf":"SimHei", "simsun.ttc":"SimSun", "simkai.ttf":"KaiTi", "simfang.ttf":"FangSong" } as Record<string,string>)[value.slice(4)] || windowsFontLabels[value.slice(4)] || value.slice(4);
   return value.startsWith("win:") ? windowsFontLabels[value.slice(4)] || value.slice(4) : value;
 }
 
 export const isToolActive$ = bindValue<boolean>(GROUP, "isToolActive", false);
 export const activeMode$ = bindValue<number>(GROUP, "activeMode", 0);
 export const statusHint$ = bindValue<string>(GROUP, "statusHint", "");
+export const draftValues$ = bindValue<string>(GROUP, "draftValues", "[]");
 export const placementSize$ = bindValue<number>(GROUP, "placementSize", 1);
 export const placementMount$ = bindValue<number>(GROUP, "placementMount", 1);
 export const snapRoadEdge$ = bindValue<boolean>(GROUP, "snapRoadEdge", true);
 export const allowAnarchy$ = bindValue<boolean>(GROUP, "allowAnarchy", false);
+export const underground$ = bindValue<boolean>(GROUP, "underground", false);
 export const previewElevation$ = bindValue<number>(GROUP, "previewElevation", 0);
 export const availableFontsJson$ = bindValue<string>(GROUP, "availableFontsJson", "[\"Default\"]");
 export const availableBgsJson$ = bindValue<string>(GROUP, "availableBgsJson", "[\"\"]");
@@ -109,10 +125,16 @@ export interface SelectedSignDto extends Appearance {
   size: number;
   mount: number;
   elevationOffset: number;
+  supportExtension: number;
   font: string;
   textScale: number;
   textAlign: number;
   textFlags: number;
+  clockOptions?: number;
+  clockColor?: string;
+  alternateRows?: boolean;
+  oddRowColor?: string;
+  evenRowColor?: string;
   bgMode: number;
   pngFitMode: number;
   bgPng: string;
@@ -156,6 +178,10 @@ export interface SelectedSignDto extends Appearance {
 }
 
 export const dbActions = {
+  finishChanges: (id:number,undo:boolean)=>trigger(GROUP,"finishChanges",id,undo),
+  setEnglish: (v:boolean)=>trigger(GROUP,"setEnglish",v),
+  setClock: (v:number)=>trigger(GROUP,"setClock",v),
+  setClockColor: (v:string)=>trigger(GROUP,"setClockColor",v),
   setAppearance: (a: Appearance) =>
     trigger(GROUP, "setAppearance", a.streetShape, a.panelShape, a.showFrame, a.standStyle),
   toggleTool: () => trigger(GROUP, "toggleTool"),
@@ -165,6 +191,7 @@ export const dbActions = {
   setPlacementMount: (mount: number) => trigger(GROUP, "setPlacementMount", mount),
   setSnapRoadEdge: (val: boolean) => trigger(GROUP, "setSnapRoadEdge", val),
   setAllowAnarchy: (val: boolean) => trigger(GROUP, "setAllowAnarchy", val),
+  setUnderground: (val: boolean) => trigger(GROUP, "setUnderground", val),
   setTextInputFocused: (focused: boolean) => trigger(GROUP, "setTextInputFocused", focused),
   adjustPreviewYaw: (delta: number) => trigger(GROUP, "adjustPreviewYaw", delta),
   adjustPreviewElevation: (delta: number) => trigger(GROUP, "adjustPreviewElevation", delta),
@@ -180,9 +207,16 @@ export const dbActions = {
 
   deleteSelected: () => trigger(GROUP, "deleteSelected"),
   startMoveSelected: () => trigger(GROUP, "startMoveSelected"),
+  startFinePosition: () => trigger(GROUP, "startFinePosition"),
+  setDraftValue: (axis:number, value:number, increment = false) => trigger(GROUP, "setDraftValue", axis, value, increment),
+  toggleSupport: () => trigger(GROUP, "toggleSupport"),
+  finishPosition: (commit: boolean) => trigger(GROUP, "finishPosition", commit),
 
   setFont: (font: string) => trigger(GROUP, "setFont", font),
   setTypography: (scale: number, align: number, flags: number) => trigger(GROUP, "setTypography", scale, align, flags),
+  setAlternateRows: (enabled:boolean) => trigger(GROUP, "setAlternateRows", enabled),
+  setRowColor: (slot:0|1, hex:string) => trigger(GROUP, "setRowColor", slot, hex),
+  resetRowColors: () => trigger(GROUP, "resetRowColors"),
   setPrimaryColor: (hex: string) => trigger(GROUP, "setPrimaryColor", hex),
   setSecondaryColor: (hex: string) => trigger(GROUP, "setSecondaryColor", hex),
   setBackgroundColor: (hex: string) => trigger(GROUP, "setBackgroundColor", hex),
