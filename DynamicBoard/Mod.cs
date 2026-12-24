@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using Colossal.IO.AssetDatabase;
+using Colossal.Localization;
 using Colossal.Logging;
+using DynamicBoard.Core;
 using DynamicBoard.Rendering;
 using DynamicBoard.Systems;
 using Game;
@@ -36,6 +38,7 @@ namespace DynamicBoard
         // CS2's ModManager instantiates IMod via FormatterServices.GetUninitializedObject(), bypassing instance constructors.
         private ProxyAction m_ToggleToolAction;
         private List<BoundToolHandler> m_BoundToolHandlers;
+        private LocalizationManager m_Localization;
 
         public static ProxyAction RotateCwAction { get; private set; }
         public static ProxyAction RotateCcwAction { get; private set; }
@@ -49,6 +52,7 @@ namespace DynamicBoard
             // RT-02: Explicit instance initialization inside OnLoad + full exception logging before rethrow
             m_BoundToolHandlers = new List<BoundToolHandler>(6);
             m_ToggleToolAction = null;
+            m_Localization = null;
 
             try
             {
@@ -63,11 +67,15 @@ namespace DynamicBoard
 
                 InstanceSetting = new Setting(this);
                 InstanceSetting.RegisterInOptionsUI();
-                GameManager.instance.localizationManager.AddSource("en-US", new LocaleEN(InstanceSetting));
-                GameManager.instance.localizationManager.AddSource("zh-HANS", new LocaleZH(InstanceSetting));
+                m_Localization = GameManager.instance.localizationManager;
+                foreach (string localeId in SettingsLocale.LocaleIds)
+                    m_Localization.AddSource(localeId, new SettingsLocale(InstanceSetting, localeId));
+                m_Localization.onActiveDictionaryChanged += OnGameLocaleChanged;
+                OnGameLocaleChanged();
 
                 InstanceSetting.RegisterKeyBindings();
                 AssetDatabase.global.LoadSettings(nameof(DynamicBoard), InstanceSetting, new Setting(this));
+                UiText.Language = (BoardLanguage)InstanceSetting.PanelLanguage;
 
                 m_ToggleToolAction = InstanceSetting.GetAction(kToggleToolActionName);
                 if (m_ToggleToolAction != null)
@@ -91,6 +99,7 @@ namespace DynamicBoard
                 updateSystem.UpdateAt<StreetSignLogicSystem>(SystemUpdatePhase.MainLoop);
                 updateSystem.UpdateAt<TransitInfoLogicSystem>(SystemUpdatePhase.MainLoop);
                 updateSystem.UpdateAt<SignRenderSystem>(SystemUpdatePhase.Rendering);
+                updateSystem.UpdateBefore<DynamicBoardHandleSystem, Game.Rendering.OverlayRenderSystem>(SystemUpdatePhase.Rendering);
                 updateSystem.UpdateAt<DynamicBoardToolSystem>(SystemUpdatePhase.ToolUpdate);
                 updateSystem.UpdateAt<DynamicBoardUISystem>(SystemUpdatePhase.UIUpdate);
 
@@ -101,6 +110,11 @@ namespace DynamicBoard
                 log.Error(ex, $"{nameof(DynamicBoard)} {nameof(OnLoad)} failed with exception");
                 throw;
             }
+        }
+
+        private void OnGameLocaleChanged()
+        {
+            BoardText.SetGameLocale(m_Localization?.activeLocaleId);
         }
 
         private ProxyAction BindToolAction(string actionName, Action<DynamicBoardToolSystem> handler)
@@ -157,6 +171,12 @@ namespace DynamicBoard
             }
             catch
             {
+            }
+
+            if (m_Localization != null)
+            {
+                try { m_Localization.onActiveDictionaryChanged -= OnGameLocaleChanged; } catch { }
+                m_Localization = null;
             }
 
             if (m_ToggleToolAction != null)

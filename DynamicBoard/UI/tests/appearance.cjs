@@ -24,6 +24,9 @@ function load(name) {
   });
   return out;
 }
+const LANGS=["zhHant","de","fr","it","es","pt","ja","ko","pl","ru"];
+for(const name of LANGS)modules["./"+name]=load("lang/"+name+".ts");
+modules.lang=load("lang/index.ts");
 modules.bindings=load("bindings.ts");
 const picker=modules["./AppearancePicker"]=load("mods/AppearancePicker.tsx");
 modules["./DockPreview"]=load("mods/DockPreview.tsx");
@@ -715,7 +718,7 @@ console.log("Panel layout validation, compact capacity and PNG routing passed");
 
 {
   slots.length=0;
-  Object.assign(state,{isToolActive:true,englishUI:true,activeMode:0,selectedSignJson:JSON.stringify({...info,frameColor:"#E6F2FF"})});
+  Object.assign(state,{isToolActive:true,uiLanguage:3,activeMode:0,selectedSignJson:JSON.stringify({...info,frameColor:"#E6F2FF"})});
   const view=rerender();
   for (const name of ["Apply","Undo","Save preset","Type","Size"]) assert.equal(findText(view,name).length,1,name);
   findText(view,"Undo")[0].props.onClick();
@@ -732,4 +735,101 @@ console.log("Panel layout validation, compact capacity and PNG routing passed");
   assert.match(renderToStaticMarkup(mod.BoardModules({sign:framed,image:"sample",edit:false,files:[]})),/4rem solid #E6F2FF/);
   assert.equal(dock.previewFrame(framed).borderRadius,"12rem");
   console.log("English global controls, undo scope and frame preview passed");
+}
+
+// Every translatable string has an entry in every dictionary, and nothing is left over.
+{
+  const used=new Set(Object.values(modules.bindings.labels));
+  const root=__dirname+"/../src/";
+  for(const file of ["bindings.ts",...fs.readdirSync(root+"mods").filter(f=>f.endsWith(".tsx")).map(f=>"mods/"+f)]){
+    const source=ts.createSourceFile(file,fs.readFileSync(root+file,"utf8"),ts.ScriptTarget.Latest,true,
+      file.endsWith("x")?ts.ScriptKind.TSX:ts.ScriptKind.TS);
+    (function walk(node){
+      if(ts.isCallExpression(node) && /^trf?$/.test(node.expression.getText())){
+        const en=node.arguments[1];
+        if(ts.isStringLiteralLike(en))used.add(en.text);
+        // bindings.ts forwards variables to tr(); the panel must pass literals.
+        else assert.equal(file,"bindings.ts",file+": "+node.getText());
+      }
+      ts.forEachChild(node,walk);
+    })(source);
+  }
+  const marks=text=>(text.match(/\{\d+\}/g)||[]).sort().join();
+  for(const name of LANGS){
+    const dictionary=modules["./"+name].default;
+    for(const key of used){
+      assert.ok(dictionary[key]?.trim(),name+" misses: "+key);
+      assert.equal(marks(dictionary[key]),marks(key),name+" placeholders: "+key);
+    }
+    for(const [key,value] of Object.entries(dictionary)){
+      assert.ok(used.has(key),name+" unused: "+key);
+      if(!["zhHant","ja"].includes(name))assert.doesNotMatch(value,/\p{Script=Han}/u,name+": "+key);
+    }
+  }
+  console.log(used.size+" strings present in "+LANGS.length+" dictionaries");
+}
+{
+  modules.react=React;
+  modules["./DockPreview"]=dock;
+  const Panel=load("mods/DynamicBoardPanel.tsx").DynamicBoardPanel;
+  const streetSign={...sign,entityIndex:3,targets:[{armKey:"a",name:"A",distance:"80 m"}]};
+  const names=modules.bindings.LANGUAGE_NAMES;
+  for(let language=1;language<=12;language++){
+    for(const selected of [streetSign,info]){
+      Object.assign(state,{isToolActive:true,activeMode:0,uiLanguage:language,selectedSignJson:JSON.stringify(selected)});
+      const markup=render(Panel);
+      assert.ok(markup.includes(">"+names[language]+"<"),names[language]);
+      if(language>2 && language!==9)assert.doesNotMatch(markup.replace(/中央站|市中心|终点\d|运行中/g,""),/应用修改|撤销|管理站点/);
+    }
+  }
+  modules.bindings.setLanguage(4);
+  assert.equal(modules.bindings.statusLabel("正在上下客"),"Einstieg");
+  assert.equal(modules.bindings.presetLabel({name:"德国 · 站台",isBuiltIn:true}),"Deutschland · Bahnsteig");
+  assert.equal(modules.bindings.trf("最多{0}行","Up to {0} rows",4),"Bis zu 4 Zeilen");
+  modules.bindings.setLanguage(1);
+  console.log("Street and info panels render in all 12 languages");
+}
+{
+  slots.length=0;
+  modules.react={...React,useEffect:()=>{},useMemo:fn=>fn(),useState:initial=>{
+    const index=cursor++;
+    if(index>=slots.length) slots.push(initial);
+    return [slots[index],value=>slots[index]=typeof value==="function"?value(slots[index]):value];
+  }};
+  const Panel=load("mods/DynamicBoardPanel.tsx").DynamicBoardPanel;
+  const view=()=>{cursor=0;return Panel();};
+  const click=text=>findText(view(),text)[0].props.onClick();
+  const board={...filtered,layoutPreset:0,boardLanguage:0,panelLayout:""};
+  Object.assign(state,{isToolActive:true,activeMode:0,uiLanguage:1,selectedSignJson:JSON.stringify(board)});
+  click("简体中文");
+  click("日本語");
+  assert.deepEqual(calls.pop(),["dynamicBoard","setUiLanguage",9]);
+  assert.equal(findText(view(),"日本語").length,0,"menu closes on selection");
+  click("管理站点");
+  click("排版");
+  click("Deutsch");
+  assert.deepEqual(calls.pop(),["dynamicBoard","setBoardLanguage",4]);
+  click("跟随游戏");
+  assert.deepEqual(calls.pop(),["dynamicBoard","setBoardLanguage",0]);
+  click("轮播");
+  for(const [i,name] of ["中国","德国","法国","意大利"].entries()){
+    click(name);
+    assert.deepEqual(calls.pop(),["dynamicBoard","setLayoutPreset",i+5]);
+  }
+  state.selectedSignJson=JSON.stringify({...board,layoutPreset:6,panelLayout:"H:0,0,20,4;0,4,20,16;-;-"});
+  const markup=renderToStaticMarkup(view());
+  assert.match(markup,/候车人数满 10 人后按档显示/);
+  for(const b of ["简洁","动态站序"])assert.equal(findText(view(),b)[0].props["aria-pressed"],false);
+  const row={...rows[0],status:"正在上下客",upcoming:"西口",portraitWait:"10+"};
+  for(const layoutPreset of [5,6,7,8]){
+    const national={...info,layoutPreset,accentColor:"#FFAA00",infoBoard:{...info.infoBoard,rows:[{...row,status:"运行中"},row]}};
+    assert.equal(dock.previewRows(national,2)[0],national.infoBoard.rows[1]);
+    assert.equal(dock.isPortraitQueue({...national,size:3}),false);
+    for(const html of [render(dock.DockPreview,{sign:national}),render(mod.BoardModules,{sign:national,edit:false,files:[]})]){
+      assert.match(html,/下一站 · 西口/);
+      assert.match(html,/>10\+</);
+      assert.match(html,layoutPreset===6?/#FFAA00/:/#16a34a/);
+    }
+  }
+  console.log("Language menu, board language and national designs passed");
 }

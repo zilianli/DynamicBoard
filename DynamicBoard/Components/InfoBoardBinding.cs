@@ -36,6 +36,10 @@ namespace DynamicBoard.Components
                 TransportMask = (SupportedTransportMask)mask;
                 reader.Read(out string customName);
                 CustomStationName = new FixedString64Bytes(customName ?? string.Empty);
+
+                DisplayAllStops = Core.SignLogicHelpers.ClampByte(DisplayAllStops, 1);
+                SearchRadius = Core.SignLogicHelpers.FiniteOr(SearchRadius, 120f);
+                TransportMask &= SupportedTransportMask.All;
             }
         }
 

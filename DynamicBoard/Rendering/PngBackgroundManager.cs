@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using DynamicBoard.Core;
 using UnityEngine;
 
 namespace DynamicBoard.Rendering
@@ -47,7 +48,8 @@ namespace DynamicBoard.Rendering
 
         public CachedPngImage GetOrLoad(string fileName)
         {
-            if (string.IsNullOrWhiteSpace(fileName))
+            // Empty or unsafe (path traversal, rooted, UNC) names never reach the disk.
+            if (SignLogicHelpers.SafeBackgroundName(fileName).Length == 0)
                 return null;
 
             if (m_Cache.TryGetValue(fileName, out CachedPngImage cached))
@@ -74,15 +76,15 @@ namespace DynamicBoard.Rendering
                     if (!ImageConversion.LoadImage(tempTex, bytes, false))
                         return null;
 
-                    var img = new CachedPngImage
+                    int width = tempTex.width, height = tempTex.height;
+                    var pixels = SignLogicHelpers.DownscaleBackground(tempTex.GetPixels32(), ref width, ref height);
+                    return new CachedPngImage
                     {
                         FileName = fileName,
-                        Width = tempTex.width,
-                        Height = tempTex.height,
-                        Pixels = tempTex.GetPixels32()
+                        Width = width,
+                        Height = height,
+                        Pixels = pixels
                     };
-                    m_Cache[fileName] = img;
-                    return img;
                 }
                 finally
                 {

@@ -1,19 +1,39 @@
 import { bindValue, trigger } from "cs2/api";
+import dictionaries from "lang";
 
 const GROUP = "dynamicBoard";
-export const englishUI$ = bindValue<boolean>(GROUP,"englishUI",false);
-let english = false;
-export const setLanguage = (v:boolean) => { english=v; };
-export const tr = (zh:string,en:string) => english ? en : zh;
-const labels:Record<string,string> = {
+export const uiLanguage$ = bindValue<number>(GROUP,"uiLanguage",1);
+export const signLighting$ = bindValue<number>(GROUP,"signLighting",0);
+export const uiLanguageSetting$ = bindValue<number>(GROUP,"uiLanguageSetting",0);
+// Numbers are shared with C#: 0 follows the game, 1..12 index this list.
+export const LANGUAGE_NAMES = ["","简体中文","繁體中文","English","Deutsch","Français","Italiano","Español","Português","日本語","한국어","Polski","Русский"];
+let language = 1;
+export const setLanguage = (v:number) => { language = v>=1 && v<=12 ? v : 1; };
+export const tr = (zh:string,en:string) => language===1 ? zh : language===3 ? en : dictionaries[language]?.[en] || en;
+/** tr() for text with values: both templates use {0}, {1}, ... placeholders. */
+export const trf = (zh:string,en:string,...args:(string|number)[]) =>
+  tr(zh,en).replace(/\{(\d+)\}/g,(m,i)=>args[i]===undefined ? m : String(args[i]));
+
+// Chinese values that arrive from the game. They stay the comparison keys.
+export const labels:Record<string,string> = {
   "极简暗黑":"Minimal dark","瑞士白牌":"Swiss white","轨交蓝白":"Metro blue","城际绿白":"Intercity green",
   "琥珀点阵":"Amber LED","搪瓷米白":"Ivory enamel","国铁":"China","德国":"Germany","法国":"France","意大利":"Italy",
   "站台":"Platform","门厅":"Hall","自动":"Auto","站台小牌":"Platform","门厅大牌":"Hall",
-  "正在上下客":"Boarding","即将进站":"Arriving","运行中":"En route","已出站":"Departed","暂无班次":"No service"
+  "正在上下客":"Boarding","即将进站":"Arriving","运行中":"En route","已出站":"Departed","暂无班次":"No service",
+  "上下客":"Boarding","将进站":"Arriving","无班次":"None",
+  "公交":"Bus","电车":"Tram","有轨电车":"Tram","火车":"Train","地铁":"Metro","站点":"Station",
+  "铁路换乘":"Rail interchange","综合换乘":"Interchange",
+  "拓扑":"Route","四向":"4-way","前向":"Forward","后向":"Back","左转":"Left turn","右转":"Right turn",
+  "请选择车站或站台":"Choose a stop or station","本站暂无停靠线路":"No lines serve this stop",
+  "附近无匹配站点，请检查交通类型":"No matching stops nearby. Check transit types.",
+  "已选站点无匹配站台，请检查交通类型":"No matching platform. Check transit types."
 };
-export const presetLabel = (p:PresetSummaryDto) => !english || !p.isBuiltIn ? p.name :
-  p.name.split(/\s*·\s*/).map(k=>labels[k]||k).join(" · ");
-export const statusLabel = (v:string) => english ? labels[v]||v : v;
+/** Translates a known game value, or each part of a " · " list. Unknown text is returned unchanged. */
+export const dataLabel = (v:string) => language===1 ? v :
+  v.split(" · ").map(k=>labels[k] ? tr(k,labels[k]) : k).join(" · ");
+export const presetLabel = (p:PresetSummaryDto) => language===1 || !p.isBuiltIn ? p.name :
+  dataLabel(p.name.split(/\s*·\s*/).join(" · "));
+export const statusLabel = (v:string) => dataLabel(v);
 
 const windowsFontLabels: Record<string, string> = {
   "msyh.ttc": "微软雅黑", "Deng.ttf": "等线", "simhei.ttf": "黑体",
@@ -24,7 +44,7 @@ const windowsFontLabels: Record<string, string> = {
 
 export function fontLabel(value: string): string {
   if (!value || value === "Default") return tr("默认字体","Default");
-  if (english && value.startsWith("win:")) return ({ "msyh.ttc":"Microsoft YaHei", "Deng.ttf":"DengXian", "simhei.ttf":"SimHei", "simsun.ttc":"SimSun", "simkai.ttf":"KaiTi", "simfang.ttf":"FangSong" } as Record<string,string>)[value.slice(4)] || windowsFontLabels[value.slice(4)] || value.slice(4);
+  if (language>2 && value.startsWith("win:")) return ({ "msyh.ttc":"Microsoft YaHei", "Deng.ttf":"DengXian", "simhei.ttf":"SimHei", "simsun.ttc":"SimSun", "simkai.ttf":"KaiTi", "simfang.ttf":"FangSong" } as Record<string,string>)[value.slice(4)] || windowsFontLabels[value.slice(4)] || value.slice(4);
   return value.startsWith("win:") ? windowsFontLabels[value.slice(4)] || value.slice(4) : value;
 }
 
@@ -129,7 +149,8 @@ export interface SelectedSignDto extends Appearance {
   font: string;
   textScale: number;
   textAlign: number;
-  textFlags: number;
+  textFlags: number; // bit 0 bold, bit 1 italic
+  boardLanguage?: number; // 0 follows the game, 1..12
   clockOptions?: number;
   clockColor?: string;
   alternateRows?: boolean;
@@ -157,7 +178,7 @@ export interface SelectedSignDto extends Appearance {
   autoSingle?: boolean;
   stationProfile?: string;
   ads?: string[];
-  layoutPreset: number; // 0..4
+  layoutPreset: number; // 0..4, 5..8 national designs
   headerBgColor: string;
   headerTextColor: string;
   accentColor: string;
@@ -179,7 +200,9 @@ export interface SelectedSignDto extends Appearance {
 
 export const dbActions = {
   finishChanges: (id:number,undo:boolean)=>trigger(GROUP,"finishChanges",id,undo),
-  setEnglish: (v:boolean)=>trigger(GROUP,"setEnglish",v),
+  setSignLighting: (v:number)=>trigger(GROUP,"setSignLighting",v),
+  setUiLanguage: (v:number)=>trigger(GROUP,"setUiLanguage",v),
+  setBoardLanguage: (v:number)=>trigger(GROUP,"setBoardLanguage",v),
   setClock: (v:number)=>trigger(GROUP,"setClock",v),
   setClockColor: (v:string)=>trigger(GROUP,"setClockColor",v),
   setAppearance: (a: Appearance) =>

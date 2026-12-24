@@ -105,12 +105,12 @@ namespace DynamicBoard.Rendering
                     }
                 }
 
-                error = "无法生成唯一预设文件名，请更换名称重试";
+                error = UiText.T("无法生成唯一预设文件名，请更换名称重试", "Could not create a unique preset file name. Try another name");
                 return false;
             }
             catch (Exception ex)
             {
-                error = $"保存预设失败：{ex.Message}";
+                error = UiText.F("保存预设失败：{0}", "Could not save preset: {0}", ex.Message);
                 try { Mod.log.Warn($"Failed to save preset '{rawName}': {ex.Message}"); } catch { }
                 return false;
             }
@@ -125,7 +125,7 @@ namespace DynamicBoard.Rendering
             string clean = SanitizePresetName(existingName);
             if (string.IsNullOrWhiteSpace(clean))
             {
-                error = "预设名称无效";
+                error = UiText.T("预设名称无效", "Invalid preset name");
                 return false;
             }
 
@@ -133,7 +133,7 @@ namespace DynamicBoard.Rendering
             {
                 if (m_Presets[i].IsBuiltIn && string.Equals(m_Presets[i].Name, clean, StringComparison.OrdinalIgnoreCase))
                 {
-                    error = "内置预设不可覆盖，请使用「保存为新预设」";
+                    error = UiText.T("内置预设不可覆盖，请使用「保存为新预设」", "Built-in presets cannot be overwritten. Use \"Save as new preset\"");
                     return false;
                 }
             }
@@ -144,17 +144,27 @@ namespace DynamicBoard.Rendering
                 string path = Path.Combine(EffectivePresetsDir, clean + ".preset");
                 if (!File.Exists(path))
                 {
-                    error = $"预设「{clean}」不存在";
+                    error = UiText.F("预设「{0}」不存在", "Preset \"{0}\" does not exist", clean);
                     return false;
                 }
 
-                File.WriteAllText(path, SerializeStyle(style), Encoding.UTF8);
+                // Write beside the preset and swap, so an interrupted write cannot corrupt it.
+                string tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tempPath, SerializeStyle(style), Encoding.UTF8);
+                    File.Replace(tempPath, path, null);
+                }
+                finally
+                {
+                    if (File.Exists(tempPath)) File.Delete(tempPath);
+                }
                 ReloadPresets();
                 return true;
             }
             catch (Exception ex)
             {
-                error = $"覆盖预设失败：{ex.Message}";
+                error = UiText.F("覆盖预设失败：{0}", "Could not overwrite preset: {0}", ex.Message);
                 try { Mod.log.Warn($"Failed to overwrite preset '{clean}': {ex.Message}"); } catch { }
                 return false;
             }
@@ -291,36 +301,45 @@ namespace DynamicBoard.Rendering
             porcelain.LayoutPreset = InfoBoardLayoutPreset.MinimalCard;
             m_Presets.Add(new SignStylePreset { Name = "搪瓷米白", IsBuiltIn = true, Style = porcelain });
 
-            AddRegion("国铁", "列车动态", 0x080D12, 0x731B23, 0xFFCE52, 0xFFDA65, "0,0,20,4;0,4,20,14;0,18,20,2;-");
-            AddRegion("德国", "Abfahrt", 0x082963, 0xF4F7FF, 0xFFFFFF, 0xE42335, "0,0,20,3;0,3,20,14;0,17,20,3;-");
-            AddRegion("法国", "Départs", 0x132339, 0x184D78, 0xF4FBFF, 0x65DBEC, "0,0,13,4;0,4,20,16;13,0,7,4;-");
-            AddRegion("意大利", "Partenze", 0x151819, 0xF8BF30, 0xFFE6A4, 0xFFBE35, "0,0,20,3;0,6,20,14;0,3,20,3;-");
+            // National PIDS sets: hall table, platform display and a variant that picks between them.
+            AddRegion("国铁", InfoBoardLayoutPreset.PidsChina, BoardLanguage.ChineseSimplified,
+                new[] { 0x071947, 0x0D2B73, 0xFFFFFF, 0xFFD60A, 0xFFFFFF, 0x93C5FD, 0x0E2A6D, 0x0A2057, 0x061233, 0xE2E8F0 },
+                new[] { 0x0F172A, 0x0066CC, 0xFFFFFF, 0xFFD60A, 0xFFFFFF, 0xCBD5E1, 0x1E293B, 0x1E293B, 0x0F294A, 0xE2E8F0 });
+            AddRegion("德国", InfoBoardLayoutPreset.PidsGermany, BoardLanguage.German,
+                new[] { 0x002466, 0x00338D, 0xFFFFFF, 0xFFED00, 0xFFFFFF, 0xBFDBFE, 0x00338D, 0x002B78, 0x001A4D, 0xE2E8F0 },
+                new[] { 0x001B4E, 0x00338D, 0xFFFFFF, 0xFFED00, 0xFFFFFF, 0xBFDBFE, 0x002975, 0x002975, 0x001A4D, 0xE2E8F0 });
+            AddRegion("法国", InfoBoardLayoutPreset.PidsFrance, BoardLanguage.French,
+                new[] { 0x001B4E, 0x002B7A, 0xFFFFFF, 0xFFDD00, 0xFFFFFF, 0xCBD5E1, 0x002D80, 0x002366, 0x00153D, 0xE2E8F0 },
+                new[] { 0x09090B, 0x18181B, 0xFFFFFF, 0xFFB000, 0xFFFFFF, 0xA1A1AA, 0x151519, 0x151519, 0x450A0A, 0xFECACA });
+            AddRegion("意大利", InfoBoardLayoutPreset.PidsItaly, BoardLanguage.Italian,
+                new[] { 0x111315, 0x1B1F24, 0xE5E7EB, 0xFACC15, 0xFFFFFF, 0xB4BAC4, 0x1C2026, 0x14171A, 0x1B1F24, 0xE5E7EB },
+                new[] { 0x0F172A, 0x1E293B, 0xFFFFFF, 0xFBBF24, 0xFFFFFF, 0xCBD5E1, 0x1E293B, 0x1E293B, 0x020617, 0xE2E8F0 });
         }
 
-        private void AddRegion(string region,string caption,int bg,int header,int ink,int accent,string hall)
+        // Colors: background, header, header text, accent, text, secondary, odd row, even row, notice, notice text.
+        private void AddRegion(string region, InfoBoardLayoutPreset layout, BoardLanguage language, int[] hall, int[] stop)
         {
             Color32 Rgb(int c) => new Color32((byte)(c>>16),(byte)(c>>8),(byte)c,255);
-            foreach (bool platform in new[]{true,false})
+            foreach (string kind in new[]{"站台","门厅","自动"})
             {
-                var s=SignStyleData.CreateInfoBoardMinimalistDefault();
-                s.PanelLayout=new FixedString64Bytes(platform ? "P:0,0,20,5;0,5,20,15;-;-" : "H:"+hall);
-                s.LayoutPreset=InfoBoardLayoutPreset.DynamicQueue;
-                s.BackgroundColor=s.ScrollBgColor=Rgb(bg);
-                s.PrimaryTextColor=s.SecondaryTextColor=s.ScrollTextColor=Rgb(ink);
-                s.AccentColor=Rgb(accent);
-                s.HeaderBgColor=Rgb(header);
-                s.HeaderTextColor=SignLogicHelpers.GetContrastingBadgeTextColor(s.HeaderBgColor);
-                s.Pattern=region=="国铁" ? BackgroundPattern.DotMatrix : BackgroundPattern.None;
-                s.FixedRowCount=0;
-                s.EnableScrollZone=(byte)(platform ? 0 : 1);
-                s.HeaderSubtitle=new FixedString64Bytes(caption);
-                m_Presets.Add(new SignStylePreset { Name=region+(platform ? " · 站台" : " · 门厅"), IsBuiltIn=true, Style=s });
-                if (!platform)
-                {
-                    s.PanelLayout=new FixedString64Bytes("A:"+hall);
-                    s.HeaderSubtitle=default;
-                    m_Presets.Add(new SignStylePreset { Name=region+" · 自动", IsBuiltIn=true, Style=s });
-                }
+                bool platform = kind == "站台";
+                int[] c = platform ? stop : hall;
+                var s = SignStyleData.CreateInfoBoardMinimalistDefault();
+                s.PanelLayout = new FixedString64Bytes((platform ? "P" : kind == "门厅" ? "H" : "A") + ":0,0,20,3;0,3,20,15;0,18,20,2;-");
+                s.LayoutPreset = layout;
+                s.BackgroundColor = Rgb(c[0]);
+                s.FrameColor = new Color32(24, 28, 36, 255);
+                s.HeaderBgColor = Rgb(c[1]); s.HeaderTextColor = Rgb(c[2]);
+                s.AccentColor = Rgb(c[3]);
+                s.PrimaryTextColor = Rgb(c[4]); s.SecondaryTextColor = Rgb(c[5]);
+                s.AlternateRows = 1; s.OddRowColor = Rgb(c[6]); s.EvenRowColor = Rgb(c[7]);
+                s.ScrollBgColor = Rgb(c[8]); s.ScrollTextColor = Rgb(c[9]);
+                s.Pattern = BackgroundPattern.None;
+                s.FixedRowCount = 0;
+                s.EnableScrollZone = (byte)(platform ? 0 : 1);
+                s.SetTypography(0, 0, BoardText.PackFlags(0, (int)language));
+                s.SetClock(2 | 40 << 3 | 2 << 9);
+                m_Presets.Add(new SignStylePreset { Name = region + " · " + kind, IsBuiltIn = true, Style = s });
             }
         }
 
@@ -425,19 +444,19 @@ namespace DynamicBoard.Rendering
                     case "AlternateRows": s.AlternateRows = v == "1" ? (byte)1 : (byte)0; break;
                     case "OddRowColor": if (TryParseHex(v, out Color32 odd)) s.OddRowColor = odd; break;
                     case "EvenRowColor": if (TryParseHex(v, out Color32 even)) s.EvenRowColor = even; break;
-                    case "BackgroundMode": if (int.TryParse(v, out int bm)) s.BackgroundMode = (BackgroundMode)bm; break;
-                    case "PngFitMode": if (int.TryParse(v, out int pf)) s.PngFitMode = (PngFitMode)pf; break;
-                    case "BackgroundPngName": s.BackgroundPngName = new FixedString128Bytes(SignLogicHelpers.TruncateUtf8Bytes(v, 125)); break;
-                    case "BackgroundOverlayAlpha": if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float oa)) s.BackgroundOverlayAlpha = Mathf.Clamp(oa, 0f, 0.9f); break;
+                    case "BackgroundMode": if (int.TryParse(v, out int bm)) s.BackgroundMode = (BackgroundMode)SignLogicHelpers.ClampByte(bm, (int)BackgroundMode.PngImage); break;
+                    case "PngFitMode": if (int.TryParse(v, out int pf)) s.PngFitMode = (PngFitMode)SignLogicHelpers.ClampByte(pf, (int)PngFitMode.Contain); break;
+                    case "BackgroundPngName": s.BackgroundPngName = new FixedString128Bytes(SignLogicHelpers.SafeBackgroundName(v)); break;
+                    case "BackgroundOverlayAlpha": if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float oa) && !float.IsNaN(oa)) s.BackgroundOverlayAlpha = Mathf.Clamp(oa, 0f, 0.9f); break;
                     case "BackgroundColor": if (TryParseHex(v, out Color32 c1)) s.BackgroundColor = c1; break;
                     case "PrimaryTextColor": if (TryParseHex(v, out Color32 c2)) s.PrimaryTextColor = c2; break;
                     case "SecondaryTextColor": if (TryParseHex(v, out Color32 c3)) s.SecondaryTextColor = c3; break;
                     case "FrameColor": if (TryParseHex(v, out Color32 c4)) s.FrameColor = c4; break;
-                    case "EmissiveIntensity": if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float em)) s.EmissiveIntensity = Mathf.Clamp(em, 0f, 1f); break;
-                    case "FrameFinish": if (int.TryParse(v, out int ff)) s.FrameFinish = (FrameFinish)ff; break;
+                    case "EmissiveIntensity": if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out float em) && !float.IsNaN(em)) s.EmissiveIntensity = Mathf.Clamp(em, 0f, 1f); break;
+                    case "FrameFinish": if (int.TryParse(v, out int ff)) s.FrameFinish = (FrameFinish)SignLogicHelpers.ClampByte(ff, (int)FrameFinish.Glossy); break;
                     case "Pattern": if (int.TryParse(v, out int pt)) s.Pattern = (BackgroundPattern)Mathf.Clamp(pt, 0, 4); break;
                     case "ScrollPattern": if (int.TryParse(v, out int sp)) s.ScrollPattern = (BackgroundPattern)Mathf.Clamp(sp, 0, 4); break;
-                    case "LayoutPreset": if (int.TryParse(v, out int lp)) s.LayoutPreset = (InfoBoardLayoutPreset)Mathf.Clamp(lp, 0, (int)InfoBoardLayoutPreset.DynamicQueue); break;
+                    case "LayoutPreset": if (int.TryParse(v, out int lp)) s.LayoutPreset = (InfoBoardLayoutPreset)Mathf.Clamp(lp, 0, (int)InfoBoardLayoutPreset.PidsItaly); break;
                     case "HeaderBgColor": if (TryParseHex(v, out Color32 c5)) s.HeaderBgColor = c5; break;
                     case "HeaderTextColor": if (TryParseHex(v, out Color32 c6)) s.HeaderTextColor = c6; break;
                     case "AccentColor": if (TryParseHex(v, out Color32 c7)) s.AccentColor = c7; break;

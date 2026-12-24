@@ -34,9 +34,9 @@ namespace DynamicBoard.Tests
             Assert(copy.FontName.Equals(style.FontName) && copy.TextScale == 125 && copy.TextAlign == 3 && copy.TextFlags == 3,
                 "Windows font and typography preset roundtrip");
             var invalid = SignPresetManager.DeserializeStyle("FontName=../foo.ttf\nTextScale=1024\nTextAlign=-4\nTextFlags=6");
-            Assert(invalid.FontName.Length == 0 && invalid.TextScale == 150 && invalid.TextAlign == 0 && invalid.TextFlags == 2,
+            Assert(invalid.FontName.Length == 0 && invalid.TextScale == 150 && invalid.TextAlign == 0 && invalid.TextFlags == 6,
                 "Out of range preset values");
-            invalid.SetTypography(5, 9, 7);
+            invalid.SetTypography(5, 9, 0x7F);
             Assert(invalid.TextScale == 70 && invalid.TextAlign == 3 && invalid.TextFlags == 3, "Typography clamping");
             foreach (string bad in new[] { @"C:\font.ttf", @"..\font.ttf", "win:fake.ttf", "win:../msyh.ttc",
                 "file.png", "name:stream.ttf", "odd\nfont.otf", new string('汉', 20) + ".ttf" })

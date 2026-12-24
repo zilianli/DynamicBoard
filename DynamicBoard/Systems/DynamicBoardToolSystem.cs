@@ -51,6 +51,7 @@ namespace DynamicBoard.Systems
         private TransitInfoLogicSystem m_TransitInfoSystem;
         private CameraUpdateSystem m_CameraUpdateSystem;
         private OverlayRenderSystem m_EditOverlay;
+        private EntityQuery m_HighlightedQuery;
         private TerrainSystem m_TerrainSystem;
         private EntityQuery m_AllSignsQuery;
         private EntityQuery m_StationTracks;
@@ -120,6 +121,7 @@ namespace DynamicBoard.Systems
             m_TransitInfoSystem = World.GetOrCreateSystemManaged<TransitInfoLogicSystem>();
             m_CameraUpdateSystem = World.GetOrCreateSystemManaged<CameraUpdateSystem>();
             m_EditOverlay = World.GetOrCreateSystemManaged<OverlayRenderSystem>();
+            m_HighlightedQuery = GetEntityQuery(ComponentType.ReadOnly<Game.Tools.Highlighted>());
             m_TerrainSystem = World.GetOrCreateSystemManaged<TerrainSystem>();
 
             m_AllSignsQuery = GetEntityQuery(
@@ -138,9 +140,20 @@ namespace DynamicBoard.Systems
             m_LocalPageDownAction.performed += OnLocalPageDownPerformed;
         }
 
+        // "Layer lock": while this tool is active only signs are interactive. A building left
+        // selected or highlighted would draw its outline over a board on or inside it.
+        private void LockWorldSelection()
+        {
+            if (m_ToolSystem.selected != Entity.Null) m_ToolSystem.selected = Entity.Null;
+            if (m_HighlightedQuery.IsEmptyIgnoreFilter) return;
+            EntityManager.AddComponent<BatchesUpdated>(m_HighlightedQuery);
+            EntityManager.RemoveComponent<Game.Tools.Highlighted>(m_HighlightedQuery);
+        }
+
         protected override void OnDestroy()
         {
             m_AxisButton?.Dispose();
+            m_Handles?.Dispose();
             if (m_LocalPageUpAction != null)
             {
                 m_LocalPageUpAction.performed -= OnLocalPageUpPerformed;
@@ -374,7 +387,7 @@ namespace DynamicBoard.Systems
             SetMode(nextSignMode == SignMode.StreetFingerpost
                 ? DynamicBoardToolMode.PlaceStreetFingerpost
                 : DynamicBoardToolMode.PlaceInfoBoard);
-            StatusHint = "已沿用最近风格 · 继续左键摆放同类标牌";
+            StatusHint = UiText.T("已沿用最近风格 · 继续左键摆放同类标牌", "Reused the last style · Keep left-clicking to place more");
         }
 
         public void StartMoveSelectedSign()
@@ -455,7 +468,7 @@ namespace DynamicBoard.Systems
                 SignLogicHelpers.NudgeElevation(ref data.ElevationOffset, ref tf.m_Position.y, delta);
                 EntityManager.SetComponentData(SelectedSign, data);
                 EntityManager.SetComponentData(SelectedSign, tf);
-                StatusHint = $"已调整高度偏移：{SignLogicHelpers.FormatElevationOffsetMeters(data.ElevationOffset)}";
+                StatusHint = UiText.F("已调整高度偏移：{0}", "Height offset: {0}", SignLogicHelpers.FormatElevationOffsetMeters(data.ElevationOffset));
                 OnStateChanged?.Invoke();
             }
             else
@@ -601,7 +614,7 @@ namespace DynamicBoard.Systems
             }
             SelectedSign = Entity.Null;
             m_RenderSystem?.SetHighlightedEntity(Entity.Null);
-            StatusHint = "已删除标牌";
+            StatusHint = UiText.T("已删除标牌", "Sign deleted");
             OnStateChanged?.Invoke();
         }
 
@@ -669,6 +682,7 @@ namespace DynamicBoard.Systems
         protected override JobHandle OnUpdate(JobHandle inputDeps)
         {
             applyMode = ApplyMode.None;
+            LockWorldSelection();
 
             bool worldInputAllowed = IsWorldInputAllowed();
             SyncToolActions(worldInputAllowed);
@@ -919,7 +933,8 @@ namespace DynamicBoard.Systems
                 Mod.log.Info($"Placed StreetFingerpost entity #{sign.Index} at {pos} (mount={actualMount}, roadEdge={snappedRoadEdge.Index})");
                 SelectSign(sign);
                 SetMode(DynamicBoardToolMode.SelectAndEdit);
-                StatusHint = "街牌已放置！请点击「+ 拾取目标建筑物」添加沿道路拓扑指向臂 (最远 1km)";
+                StartFinePosition();
+                StatusHint = UiText.T("街牌已放置：拖动轴线微调后点确认；确认后可点「+ 拾取目标建筑物」添加指向臂", "Street sign placed: drag the handles, then confirm. After that, \"+ Pick target building\" adds arms");
             }
         }
 
@@ -936,11 +951,11 @@ namespace DynamicBoard.Systems
             actualMount = MountType.Freestanding;
             snappedRoadEdge = Entity.Null;
             snappedCurveT = 0.5f;
-            snapDetail = "地面吸附";
+            snapDetail = UiText.T("地面吸附", "Snapped to ground");
 
             if (!GetRaycastResult(out Entity hitEntity, out RaycastHit hit))
             {
-                if (requireUnderground) StatusHint = "请指向地下设施表面，或关闭地下视图后向下调整高度";
+                if (requireUnderground) StatusHint = UiText.T("请指向地下设施表面，或关闭地下视图后向下调整高度", "Point at an underground surface, or leave underground view and lower the height");
                 return false;
             }
 
@@ -977,7 +992,7 @@ namespace DynamicBoard.Systems
                 actualMount = MountType.RoadEdge;
                 snappedRoadEdge = hitEntity;
                 snappedCurveT = t;
-                snapDetail = "已吸附道路边缘（拓扑路径对齐）";
+                snapDetail = UiText.T("已吸附道路边缘（拓扑路径对齐）", "Snapped to road edge (aligned to road)");
             }
             else
             {
@@ -986,15 +1001,15 @@ namespace DynamicBoard.Systems
                 if (rawNormal.y < 0.65f)
                 {
                     pos.y = SampleSafeFloorHeight(pos, hitBuilding);
-                    snapDetail = requireUnderground ? "地下设施表面" : "已自动落回地面（避开竖直墙面）";
+                    snapDetail = requireUnderground ? UiText.T("地下设施表面", "Underground surface") : UiText.T("已自动落回地面（避开竖直墙面）", "Dropped to ground (avoiding a vertical wall)");
                 }
                 else if (hitBuilding != Entity.Null)
                 {
-                    snapDetail = "已吸附建筑广场 / 站台表面";
+                    snapDetail = UiText.T("已吸附建筑广场 / 站台表面", "Snapped to plaza / platform surface");
                 }
                 else
                 {
-                    snapDetail = SnapToRoadEdge ? "地面吸附（移近道路可吸附路缘）" : "自由地面放置";
+                    snapDetail = SnapToRoadEdge ? UiText.T("地面吸附（移近道路可吸附路缘）", "On ground (move near a road to snap to its edge)") : UiText.T("自由地面放置", "Free placement on ground");
                 }
 
                 if (SnapToRoadEdge && hitBuilding != Entity.Null)
@@ -1053,13 +1068,13 @@ namespace DynamicBoard.Systems
                 IsValid = m_LastPreviewHasNearbyTransit
             });
 
-            string interiorTag = AllowAnarchyInterior ? "[室内穿透] " : "";
+            string interiorTag = AllowAnarchyInterior ? UiText.T("[室内穿透] ", "[Pass through] ") : "";
             string wallOcclusionHint = (AllowAnarchyInterior && actualMount == MountType.WallMounted)
-                ? " · 若牌面被墙遮挡，请关闭室内穿透"
+                ? UiText.T(" · 若牌面被墙遮挡，请关闭室内穿透", " · If a wall hides the sign, turn off Pass through")
                 : "";
             StatusHint = m_LastPreviewHasNearbyTransit
-                ? $"{interiorTag}{snapDetail}{wallOcclusionHint} · 附近 {m_LastPreviewNearbyCount} 个站台"
-                : $"{interiorTag}{snapDetail}{wallOcclusionHint} · 放置后可手动选站";
+                ? UiText.F("{0}{1}{2} · 附近 {3} 个站台", "{0}{1}{2} · Platforms nearby: {3}", interiorTag, snapDetail, wallOcclusionHint, m_LastPreviewNearbyCount)
+                : UiText.F("{0}{1}{2} · 放置后可手动选站", "{0}{1}{2} · You can pick stops after placing", interiorTag, snapDetail, wallOcclusionHint);
 
             if (leftClicked)
             {
@@ -1068,9 +1083,10 @@ namespace DynamicBoard.Systems
                 Mod.log.Info($"Placed TransitInfoBoard entity #{board.Index} at {pos} (size={PlacementBoardSize}, mount={actualMount}, attachedStation={attachedStation.Index}, underground={requireUnderground}, snap={snapDetail})");
                 SelectSign(board);
                 SetMode(DynamicBoardToolMode.SelectAndEdit);
+                StartFinePosition();
                 StatusHint = attachedStation != Entity.Null
-                    ? "信息板已放置并自动绑定当前附着车站（可在面板手动增删目标站台）"
-                    : "信息板已放置！请在面板点击「+ 地图点选车站 / 站台」或从附近列表勾选目标";
+                    ? UiText.T("信息板已放置并绑定附着车站：拖动轴线微调后点确认", "Info board placed and linked to this station: drag the handles, then confirm")
+                    : UiText.T("信息板已放置：拖动轴线微调后点确认，再选择车站或站台", "Info board placed: drag the handles, confirm, then pick stations or stops");
             }
         }
 
@@ -1153,9 +1169,9 @@ namespace DynamicBoard.Systems
                     IsValid = true
                 });
 
-                string wallInteriorTag = (AllowAnarchyInterior && actualMount == MountType.WallMounted) ? "[室内穿透] " : "";
+                string wallInteriorTag = (AllowAnarchyInterior && actualMount == MountType.WallMounted) ? UiText.T("[室内穿透] ", "[Pass through] ") : "";
                 string wallOcclusionHint = (AllowAnarchyInterior && actualMount == MountType.WallMounted)
-                    ? " · 若牌面被墙遮挡，请关闭室内穿透"
+                    ? UiText.T(" · 若牌面被墙遮挡，请关闭室内穿透", " · If a wall hides the sign, turn off Pass through")
                     : "";
                 StatusHint = $"{wallInteriorTag}{snapDetail}{wallOcclusionHint}";
 
@@ -1252,7 +1268,7 @@ namespace DynamicBoard.Systems
             if (!GetRaycastResult(out Entity hitEntity, out RaycastHit hit) &&
                 !(requireUnderground && TryBuriedStation(out hitEntity, out hit)))
             {
-                if (requireUnderground) StatusHint = "请指向地下设施表面，或关闭地下视图后向下调整高度";
+                if (requireUnderground) StatusHint = UiText.T("请指向地下设施表面，或关闭地下视图后向下调整高度", "Point at an underground surface, or leave underground view and lower the height");
                 return false;
             }
 
@@ -1288,8 +1304,8 @@ namespace DynamicBoard.Systems
                     pos.y = hit.m_HitPosition.y - ceilingToCenter + PreviewElevationOffset;
                     normal = rawNormal;
                     snapDetail = layout.IsSloped
-                        ? (aligned ? "吊装·已斜面吸顶并对齐建筑主轴" : "吊装·已贴合斜面顶棚")
-                        : (aligned ? "吊装·已吸顶并对齐建筑主轴" : "吊装·已直接吸附顶棚底面");
+                        ? (aligned ? UiText.T("吊装·已斜面吸顶并对齐建筑主轴", "Hanging · On sloped ceiling, aligned to building") : UiText.T("吊装·已贴合斜面顶棚", "Hanging · On sloped ceiling"))
+                        : (aligned ? UiText.T("吊装·已吸顶并对齐建筑主轴", "Hanging · On ceiling, aligned to building") : UiText.T("吊装·已直接吸附顶棚底面", "Hanging · Snapped under ceiling"));
                 }
                 else
                 {
@@ -1298,7 +1314,7 @@ namespace DynamicBoard.Systems
                     float height = 3.20f * SignLogicHelpers.BoardScale(size);
                     pos.y += height + PreviewElevationOffset;
                     normal = math.mul(rot, new float3(0f, 0f, 1f));
-                    snapDetail = $"吊装·站台上方{height:0.##}m" + (aligned ? "(已对齐建筑/道路)" : "");
+                    snapDetail = UiText.F("吊装·站台上方{0}m", "Hanging · {0} m above platform", height.ToString("0.##")) + (aligned ? UiText.T("(已对齐建筑/道路)", " (aligned to building/road)") : "");
                 }
 
                 return true;
@@ -1327,8 +1343,8 @@ namespace DynamicBoard.Systems
                     rot = math.mul(quaternion.LookRotationSafe(horizNormal, math.up()), quaternion.RotateY(math.radians(m_WallRelativeYawDegrees)));
                     normal = math.mul(rot, new float3(0f, 0f, 1f));
                     snapDetail = AllowAnarchyInterior
-                        ? (lockedFacade ? "贴墙·室内穿透已对齐墙向" : "贴墙·室内穿透吸附墙面")
-                        : (lockedFacade ? "贴墙·已精准锁平建筑外墙" : "贴墙·已吸附墙面法线");
+                        ? (lockedFacade ? UiText.T("贴墙·室内穿透已对齐墙向", "Wall · Pass through, aligned to wall") : UiText.T("贴墙·室内穿透吸附墙面", "Wall · Pass through, on wall"))
+                        : (lockedFacade ? UiText.T("贴墙·已精准锁平建筑外墙", "Wall · Locked flat to facade") : UiText.T("贴墙·已吸附墙面法线", "Wall · Snapped to surface"));
                 }
                 else
                 {
@@ -1372,8 +1388,8 @@ namespace DynamicBoard.Systems
                     pos += fallbackDir * PreviewNormalOffset;
                     rot = math.mul(quaternion.LookRotationSafe(fallbackDir, math.up()), quaternion.RotateY(math.radians(m_WallRelativeYawDegrees)));
                     normal = math.mul(rot, new float3(0f, 0f, 1f));
-                    snapDetail = alignedRail ? "地下轨道·沿侧缘吸附" :
-                        undergroundRail ? "地下轨道·按轨面高度悬贴" : "贴墙·悬贴模式（指向竖直墙面自动贴合）";
+                    snapDetail = alignedRail ? UiText.T("地下轨道·沿侧缘吸附", "Underground track · Snapped to side edge") :
+                        undergroundRail ? UiText.T("地下轨道·按轨面高度悬贴", "Underground track · Mounted at rail height") : UiText.T("贴墙·悬贴模式（指向竖直墙面自动贴合）", "Wall mount (point at a vertical wall to attach)");
                 }
 
                 return true;
@@ -1408,7 +1424,7 @@ namespace DynamicBoard.Systems
                 // Face across sidewalk (perpendicular to road)
                 float3 faceRoad = -right * sideSign;
                 standYawRad = math.atan2(faceRoad.x, faceRoad.z);
-                snapDetail = "立柱·已吸附道路边缘";
+                snapDetail = UiText.T("立柱·已吸附道路边缘", "Post · Snapped to road edge");
             }
             else
             {
@@ -1416,14 +1432,14 @@ namespace DynamicBoard.Systems
                 {
                     // Grazed a vertical wall -> plant cleanly on the ground/floor below instead of sticking sideways!
                     pos.y = SampleSafeFloorHeight(pos, attachedBuilding);
-                    snapDetail = requireUnderground ? "立柱·地下设施表面"
-                        : standAligned ? "立柱·已落回地面(对齐建筑主轴)" : "立柱·已落回地面";
+                    snapDetail = requireUnderground ? UiText.T("立柱·地下设施表面", "Post · Underground surface")
+                        : standAligned ? UiText.T("立柱·已落回地面(对齐建筑主轴)", "Post · On ground (aligned to building)") : UiText.T("立柱·已落回地面", "Post · On ground");
                 }
                 else
                 {
                     snapDetail = attachedBuilding != Entity.Null
-                        ? (standAligned ? "立柱·站台/广场表面(对齐建筑主轴)" : "立柱·站台/广场表面")
-                        : "立柱·地面吸附（朝向已锁定）";
+                        ? (standAligned ? UiText.T("立柱·站台/广场表面(对齐建筑主轴)", "Post · Platform/plaza (aligned to building)") : UiText.T("立柱·站台/广场表面", "Post · Platform/plaza"))
+                        : UiText.T("立柱·地面吸附（朝向已锁定）", "Post · On ground (facing locked)");
                 }
                 pos.y += PreviewElevationOffset;
             }
@@ -1547,14 +1563,14 @@ namespace DynamicBoard.Systems
 
             if (!GetRaycastResult(out Entity hitEntity, out _))
             {
-                StatusHint = "请点击 1km 内的目标建筑物（右键返回）";
+                StatusHint = UiText.T("请点击 1km 内的目标建筑物（右键返回）", "Click a target building within 1 km (right-click to go back)");
                 return;
             }
 
             Entity building = ResolveRootBuilding(hitEntity);
             if (building == Entity.Null)
             {
-                StatusHint = "请指向建筑物（右键返回）";
+                StatusHint = UiText.T("请指向建筑物（右键返回）", "Point at a building (right-click to go back)");
                 return;
             }
 
@@ -1583,17 +1599,17 @@ namespace DynamicBoard.Systems
 
             if (!withinRange)
             {
-                StatusHint = $"[{bldgName}] 直线距离 {straightLabel}，超出 1km 上限";
+                StatusHint = UiText.F("[{0}] 直线距离 {1}，超出 1km 上限", "[{0}] is {1} away, over the 1 km limit", bldgName, straightLabel);
                 return;
             }
 
-            StatusHint = $"左键添加指向：[{bldgName}] · 直线 {straightLabel}（添加后自动算沿路距离 · 右键完成）";
+            StatusHint = UiText.F("左键添加指向：[{0}] · 直线 {1}（添加后自动算沿路距离 · 右键完成）", "Click to add [{0}] · Direct {1} (road distance is computed after adding · right-click to finish)", bldgName, straightLabel);
 
             if (leftClicked)
             {
                 if (m_StreetSignSystem.TryAddTargetBuilding(SelectedSign, building, out string err))
                 {
-                    string distDetail = $"直线 {straightLabel}";
+                    string distDetail = UiText.F("直线 {0}", "Direct {0}", straightLabel);
                     if (m_StreetSignSystem.TryGetResolvedArms(SelectedSign, out List<ResolvedFingerpostArm> resolvedArms))
                     {
                         for (int i = resolvedArms.Count - 1; i >= 0; i--)
@@ -1601,13 +1617,13 @@ namespace DynamicBoard.Systems
                             if (resolvedArms[i].TargetEntity == building)
                             {
                                 distDetail = resolvedArms[i].IsRoadDistance
-                                    ? $"沿路 {resolvedArms[i].DistanceText} / 直线 {resolvedArms[i].StraightDistanceText}"
-                                    : $"直线 {resolvedArms[i].StraightDistanceText}";
+                                    ? UiText.F("沿路 {0} / 直线 {1}", "Road {0} / Direct {1}", resolvedArms[i].DistanceText, resolvedArms[i].StraightDistanceText)
+                                    : UiText.F("直线 {0}", "Direct {0}", resolvedArms[i].StraightDistanceText);
                                 break;
                             }
                         }
                     }
-                    StatusHint = $"已添加 [{bldgName}]（{distDetail}）！可继续点选或右键结束";
+                    StatusHint = UiText.F("已添加 [{0}]（{1}）！可继续点选或右键结束", "Added [{0}] ({1})! Pick more, or right-click to finish", bldgName, distDetail);
                     OnStateChanged?.Invoke();
                 }
                 else
@@ -1630,7 +1646,7 @@ namespace DynamicBoard.Systems
 
             if (!GetRaycastResult(out Entity hitEntity, out _))
             {
-                StatusHint = "请指向要绑定的公交站、电车站、火车站或地铁站（右键返回）";
+                StatusHint = UiText.T("请指向要绑定的公交站、电车站、火车站或地铁站（右键返回）", "Point at a bus, tram, train or metro stop to link (right-click to go back)");
                 return;
             }
 
@@ -1641,17 +1657,17 @@ namespace DynamicBoard.Systems
             if (!m_TransitInfoSystem.TryResolvePickableTransitEntity(
                     hitEntity, mask, out Entity target, out string name, out string kind, out int routeCount))
             {
-                StatusHint = "未命中有效站台或所属车站（请检查交通类型过滤，或从附近列表绑定 · 右键返回）";
+                StatusHint = UiText.T("未命中有效站台或所属车站（请检查交通类型过滤，或从附近列表绑定 · 右键返回）", "No valid platform or station here (check transit filters or use the nearby list · right-click to go back)");
                 return;
             }
 
-            StatusHint = $"左键绑定：[{name}] ({kind} · {routeCount} 条线路) · 右键完成";
+            StatusHint = UiText.F("左键绑定：[{0}] ({1} · {2} 条线路) · 右键完成", "Click to link [{0}] ({1} · lines: {2}) · Right-click to finish", name, kind, routeCount);
 
             if (leftClicked)
             {
                 if (m_TransitInfoSystem.TryAddManualTransitTarget(SelectedSign, target, out string err))
                 {
-                    StatusHint = $"已绑定 [{name}] ({kind})！可继续点选其他站台，或右键完成";
+                    StatusHint = UiText.F("已绑定 [{0}] ({1})！可继续点选其他站台，或右键完成", "Linked [{0}] ({1})! Pick more platforms, or right-click to finish", name, kind);
                     OnStateChanged?.Invoke();
                 }
                 else
@@ -1672,7 +1688,7 @@ namespace DynamicBoard.Systems
             if (leftClicked && hovered != Entity.Null)
             {
                 SelectSign(hovered);
-                StatusHint = "已选中标牌，可在面板自定义字体、颜色、PNG背景及内容";
+                StatusHint = UiText.T("已选中标牌，可在面板自定义字体、颜色、PNG背景及内容", "Sign selected. Customize fonts, colors, PNG background and content in the panel");
             }
         }
 
@@ -1860,22 +1876,25 @@ namespace DynamicBoard.Systems
             return Entity.Null;
         }
 
+        /// <summary>Drops the current hint so it is rebuilt in the new panel language.</summary>
+        public void ResetStatusHint() => StatusHint = GetDefaultHintForMode(ActiveMode);
+
         private static string GetDefaultHintForMode(DynamicBoardToolMode mode)
         {
             switch (mode)
             {
                 case DynamicBoardToolMode.PlaceStreetFingerpost:
-                    return "将鼠标移至道路边缘即可吸附";
+                    return UiText.T("将鼠标移至道路边缘即可吸附", "Move the cursor to a road edge to snap");
                 case DynamicBoardToolMode.PlaceInfoBoard:
-                    return "靠近公交/电车/火车站立牌或贴墙放置 · 开启室内穿透可深入建筑内部";
+                    return UiText.T("靠近公交/电车/火车站立牌或贴墙放置 · 开启室内穿透可深入建筑内部", "Place near a bus, tram or train stop or on a wall · Turn on Pass through to place indoors");
                 case DynamicBoardToolMode.PickTargetBuilding:
-                    return "左键点击 1km 内的目标建筑添加到街牌（右键返回）";
+                    return UiText.T("左键点击 1km 内的目标建筑添加到街牌（右键返回）", "Click a building within 1 km to add it to the street sign (right-click to go back)");
                 case DynamicBoardToolMode.PickTransitTarget:
-                    return "左键点击要绑定的公交站、电车站、火车站或地铁站（右键返回）";
+                    return UiText.T("左键点击要绑定的公交站、电车站、火车站或地铁站（右键返回）", "Click the bus, tram, train or metro stop to link (right-click to go back)");
                 case DynamicBoardToolMode.MoveSelectedSign:
-                    return "指向新位置，吸附后可微调再固定";
+                    return UiText.T("指向新位置，吸附后可微调再固定", "Point at a new spot; fine-tune after snapping, then confirm");
                 default:
-                    return "点击已放置的动态标牌进行编辑，或从顶部按钮切换放置模式";
+                    return ""; // the panel shows its own idle text
             }
         }
     }

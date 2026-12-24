@@ -60,7 +60,13 @@ namespace DynamicBoard.Components
         SplitHeader = 1,    // 双色顶栏站牌（参考现实轨交站牌）
         MinimalCard = 2,    // 极简卡片分块
         RouteStrip = 3,
-        DynamicQueue = 4
+        DynamicQueue = 4,
+        // National passenger-information layouts. Hall and platform faces follow PanelLayout.
+        // Older versions show these IDs as a plain list, so the save layout is unchanged.
+        PidsChina = 5,
+        PidsGermany = 6,
+        PidsFrance = 7,
+        PidsItaly = 8
     }
 
     public enum StreetArmShape : byte

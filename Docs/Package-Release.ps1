@@ -1,4 +1,4 @@
-# Offline packaging only. Pass a freshly built, isolated Release deployment.
+﻿# Offline packaging only. Pass a freshly built, isolated Release deployment.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Stage,
@@ -30,12 +30,12 @@ foreach ($f in $files) {
 }
 New-Item -ItemType Directory -Path "$out/Content","$out/Properties" | Out-Null
 foreach ($f in $files) { Copy-Item -LiteralPath "$src/$f" -Destination "$out/Content" }
-foreach ($f in 'Thumbnail.png','Thumbnail.jpg','PublishConfiguration.xml','station.png','layout.png','palette.png','resources.png','clock-en.png','frame-en.png') {
+foreach ($f in 'Thumbnail.png','Thumbnail.jpg','PublishConfiguration.xml','styles-1.1.jpg','station.png','layout.png','palette.png','resources.png','clock-en.png','frame-en.png') {
     Copy-Item -LiteralPath "$project/Properties/$f" -Destination "$out/Properties"
 }
 $entries = @(Get-ChildItem -LiteralPath "$out/Content" -File | Sort-Object Name)
 $entries | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName).Hash)  $($_.Name)" } |
-    Set-Content -LiteralPath "$out/files.sha256" -Encoding utf8NoBOM
+    Set-Content -LiteralPath "$out/files.sha256" -Encoding ascii
 Compress-Archive -LiteralPath $entries.FullName -DestinationPath $zip
 & "$PSScriptRoot/Check-Candidate.ps1" -WindowsRelease -Package $zip -Manifest "$out/files.sha256" -AssetRoot $out -Configuration "$out/Properties/PublishConfiguration.xml"
-"$((Get-FileHash -LiteralPath $zip).Hash)  $(Split-Path $zip -Leaf)" | Set-Content -LiteralPath "$zip.sha256" -Encoding utf8NoBOM
+"$((Get-FileHash -LiteralPath $zip).Hash)  $(Split-Path $zip -Leaf)" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii

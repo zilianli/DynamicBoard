@@ -1,4 +1,4 @@
-import {tr,englishUI$,setLanguage,presetLabel,statusLabel} from "bindings";
+import {tr,trf,uiLanguage$,uiLanguageSetting$,signLighting$,LANGUAGE_NAMES,setLanguage,presetLabel,statusLabel,dataLabel} from "bindings";
 import React, { useEffect, useMemo, useState } from "react";
 import { bindValue, trigger, useValue } from "cs2/api";
 import {
@@ -24,7 +24,7 @@ import {
 } from "bindings";
 import styles from "./DynamicBoardPanel.module.scss";
 import {AppearancePicker, defaults, SignTitle, signKind} from "./AppearancePicker";
-import {DockPreview, Themes, isPortraitQueue} from "./DockPreview";
+import {DockPreview, Themes, isPortraitQueue, isNational} from "./DockPreview";
 import {BoardModules,boardDraft,LayoutDraft} from "./BoardModules";
 import {Palette} from "./Palette";
 
@@ -257,9 +257,13 @@ function safeParseJson<T>(raw: string, fallback: T): T {
 }
 
 export const DynamicBoardPanel: React.FC = () => {
-  const english=useValue(englishUI$);
-  setLanguage(english);
+  const language=useValue(uiLanguage$);
+  setLanguage(language);
+  const languageSetting=useValue(uiLanguageSetting$);
+  const [languageOpen,setLanguageOpen]=useState(false);
+  const signLighting=useValue(signLighting$);
   const isActive = useValue(isToolActive$);
+  useEffect(()=>setLanguageOpen(false),[isActive]);
   const activeMode = useValue(activeMode$);
   const statusHint = useValue(statusHint$);
   const placementSize = useValue(placementSize$);
@@ -475,7 +479,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
         )}
       </div>
       <span className={state.overLimit ? styles.warnBadge : styles.targetDist}>
-        {tr(`${state.bytes}/${state.maxBytes} 字节`,`${state.bytes}/${state.maxBytes} bytes`)}
+        {trf("{0}/{1} 字节","{0}/{1} bytes",state.bytes,state.maxBytes)}
       </span>
     </div>
   );
@@ -518,16 +522,13 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
         </button>
       </div>
       {opts.state.overLimit && (
-        <div className={styles.note}>{tr(`已超出 ${opts.state.maxBytes} 字节上限，请精简后再${opts.applyLabel}`,`Limit exceeded: ${opts.state.maxBytes} bytes max. Shorten before ${opts.applyLabel}`)}</div>
+        <div className={styles.note}>{trf("已超出 {0} 字节上限，请精简后再{1}","Limit exceeded: {0} bytes max. Shorten before {1}",opts.state.maxBytes,opts.applyLabel)}</div>
       )}
     </>
   );
   const title = current ? tr("标牌操作","Sign tools") : tr("操作提示","Controls");
   const hint = statusHint.startsWith("街牌已放置") ? tr("街牌已放置，点击添加目的地","Sign placed. Add a destination.") :
-    english && isPlacing ? (street ? "Move near a road edge to snap." : "Choose a type and click to place the board.") :
-    english && activeMode===3 ? "Click a destination building." :
-    english && activeMode===4 ? "Click a station or stop." :
-    !english && statusHint && !statusHint.includes("顶部按钮") ? statusHint :
+    statusHint ? statusHint :
     (current ? tr("撤销可恢复至上次应用","Undo returns to the last Apply") : tr("点击蓝色标记或标牌进行编辑","Click a blue marker or sign to edit."));
   const buttons = (labels:string[], value:number, change:(v:number)=>void, start=0, lockMount=false) =>
     <div className={styles.segment}>{labels.map((label,i)=>
@@ -586,6 +587,24 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
       </>}
     </div>;
   }
+  const boardLanguage = current && <>
+    <div className={styles.sectionTitle}>{tr("牌面文字语言","Board text language")}</div>
+    <div className={styles.btnGroup}>
+      {LANGUAGE_NAMES.map((name,i)=><button key={i} aria-pressed={(current.boardLanguage||0)===i}
+        className={(current.boardLanguage||0)===i ? styles.chipBtn+" "+styles.chipBtnActive : styles.chipBtn}
+        onClick={()=>dbActions.setBoardLanguage(i)}>{i ? name : tr("跟随游戏","Follow game")}</button>)}
+    </div>
+  </>;
+  const nationalDesigns = current?.mode===1 && <>
+    <div className={styles.sectionTitle}>{tr("国家显示设计","National display design")}</div>
+    <div className={styles.btnGroup}>
+      {[tr("中国","China"),tr("德国","Germany"),tr("法国","France"),tr("意大利","Italy")].map((name,i)=>
+        <button key={i} aria-pressed={current.layoutPreset===i+5}
+          className={current.layoutPreset===i+5 ? styles.chipBtn+" "+styles.chipBtnActive : styles.chipBtn}
+          onClick={()=>dbActions.setLayoutPreset(i+5)}>{name}</button>)}
+    </div>
+    {isNational(current.layoutPreset) && <div className={styles.note}>{tr("门厅显示线路表，站台显示当前班次和后续线路。候车人数满 10 人后按档显示。","Halls show a departures table, platforms show the current service and what follows. Waiting counts of 10 or more are rounded.")}</div>}
+  </>;
   const typography = current && <div className={styles.typography}>
     <div className={styles.sectionTitle}>{tr("字体排版","Typography")}</div>
     <div className={styles.row}>
@@ -609,6 +628,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
     <div className={styles.sectionTitle}>{tr("本机字体 ·","Local fonts ·")+fontLabel(current.font)}</div>
     {fontChoices(availableFonts.filter(f=>f==="Default" || f.startsWith("win:")))}
     {customFonts.length>0 && fontChoices(customFonts)}
+    {boardLanguage}
   </div>;
   const filter = <>
     {!street && <div className={styles.categoryPicker}>
@@ -660,8 +680,15 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
     dbActions.finishChanges(current.entityIndex,true);
   }
   return <div className={styles.dock}>
+    {languageOpen && <div className={styles.languageMenu} role="group" aria-label={tr("面板语言","Panel language")}>
+      {LANGUAGE_NAMES.map((name,i)=><button key={i} aria-pressed={languageSetting===i}
+        onClick={()=>{dbActions.setUiLanguage(i);setLanguageOpen(false);}}>{i ? name : tr("自动（游戏）","Auto (game)")}</button>)}
+    </div>}
     <div className={styles.wing}>
-      <div className={styles.brand}><span>{tr("动态标牌","Dynamic Boards")}</span><button className={styles.language} onClick={()=>dbActions.setEnglish(!english)}>{english?"中文":"EN"}</button></div>
+      <div className={styles.brand}><span>{tr("动态标牌","Dynamic Boards")}</span><button className={styles.language}
+        title={tr("开启或关闭标牌投影，全部标牌生效","Sign shadows on or off. Applies to all signs")}
+        aria-pressed={signLighting!==1} onClick={()=>dbActions.setSignLighting(signLighting===1 ? 0 : 1)}>{signLighting===1 ? tr("投影关","Shadows off") : tr("投影开","Shadows on")}</button><button className={styles.language} aria-haspopup="true" aria-expanded={languageOpen}
+        title={tr("面板语言","Panel language")} onClick={()=>setLanguageOpen(!languageOpen)}>{LANGUAGE_NAMES[language] || LANGUAGE_NAMES[1]}</button></div>
       <div className={styles.modes}>
         {[tr("街牌","Street"),tr("信息牌","Board"),tr("编辑","Edit")].map((label,i)=>
           <button key={label} aria-pressed={i===2 ? !isPlacing : activeMode===i+1}
@@ -674,7 +701,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
     </div>
 
     <div className={styles.center}>
-      <div className={english ? styles.head+" "+styles.englishHead : styles.head}>
+      <div className={language>2 ? styles.head+" "+styles.englishHead : styles.head}>
         {canEdit && <SignTitle kind={kind}/>}
         {current && !picking ? tabs.map(([tab,label])=>
           <button key={tab} className={styles.tab} aria-pressed={open && activeTab===tab}
@@ -722,12 +749,12 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
             <div className={styles.quickStyles}>
               {current ? <div className={styles.summary}>
                 <div className={styles.summaryLine}>
-                  {street ? <div className={styles.clip}>{tr(`已添加 ${current.targets.length} / 6 个目的地`,`${current.targets.length} / 6 destinations`)}</div> :
+                  {street ? <div className={styles.clip}>{trf("已添加 {0} / 6 个目的地","{0} / 6 destinations",current.targets.length)}</div> :
                     (current.infoBoard?.hasBoundStop || current.infoBoard?.customStationName || routes.size>0) &&
                     <div className={styles.clip}>{current.infoBoard?.customStationName || current.infoBoard?.stationName}</div>}
                   {!street && <div className={styles.note}>{routes.size
-                    ? tr(`${current.infoBoard?.stopCount || 0} 个站台 · ${routes.size} 条线路`,`${current.infoBoard?.stopCount || 0} stops · ${routes.size} lines`)
-                    : current.infoBoard?.emptyPrompt || (current.infoBoard?.hasBoundStop ? tr("暂无匹配线路","No matching services") : tr("请选择车站或站台","Choose a stop or station"))}</div>}
+                    ? trf("{0} 个站台 · {1} 条线路","{0} stops · {1} lines",current.infoBoard?.stopCount || 0,routes.size)
+                    : current.infoBoard?.emptyPrompt ? dataLabel(current.infoBoard.emptyPrompt) : (current.infoBoard?.hasBoundStop ? tr("暂无匹配线路","No matching services") : tr("请选择车站或站台","Choose a stop or station"))}</div>}
                   <button className={styles.link} onClick={canAddTarget ? dbActions.startPickBuilding : ()=>show("content")}>
                     {street ? (canAddTarget ? tr("添加目的地","Add targets") : tr("管理目的地","Targets")) : tr("管理站点","Stops")}
                   </button>
@@ -746,7 +773,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
         <div className={styles.canvas} key={activeTab+":"+current?.entityIndex}>
           {current ? <>
             {layout.dirty && <div className={styles.note}>{tr("分区草稿 · 在顶栏应用","Layout draft · Apply in the toolbar")}</div>}
-            <div className={styles.sectionTitle}>{street ? tr("内容预览 · 点击目的地定制","Preview · Pick a destination") : activeTab==="display" ? tr("分区预览","Layout preview") : screen ? tr("牌面预览","Board preview") : posterPreview ? tr("海报预览","Poster preview") : tr(`内容预览 · 最多 ${current.previewSlots ?? 4} 行`,`Preview · up to ${current.previewSlots ?? 4} rows`)}</div>
+            <div className={styles.sectionTitle}>{street ? tr("内容预览 · 点击目的地定制","Preview · Pick a destination") : activeTab==="display" ? tr("分区预览","Layout preview") : screen ? tr("牌面预览","Board preview") : posterPreview ? tr("海报预览","Poster preview") : trf("内容预览 · 最多 {0} 行","Preview · up to {0} rows",current.previewSlots ?? 4)}</div>
             {!street && (activeTab==="display" || (current.panelLayout && !posterPreview) || screen) ?
               <BoardModules key={[current.entityIndex,current.panelLayout,current.ads?.join("|"),activeTab].join(":")}
                 sign={current} layout={layout} image={screen} edit={activeTab==="display"} files={availableBgs} onRoute={editRoute}/> :
@@ -800,7 +827,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
           <>
             {selected.mode === 0 ? (
               <div className={styles.section}>
-                <div className={styles.sectionTitle}>{tr(`目的地 (${selected.targets.length} / 6)`,`Targets (${selected.targets.length} / 6)`)}</div>
+                <div className={styles.sectionTitle}>{trf("目的地 ({0} / 6)","Targets ({0} / 6)",selected.targets.length)}</div>
                 {canAddTarget && <div className={styles.primaryBtn} onClick={dbActions.startPickBuilding}>
                   {tr("+ 在地图上添加目的地（1 km 内）","+ Pick destination within 1 km")}</div>}
                 {selected.targets.length === 0 ? (
@@ -808,22 +835,22 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
                 ) : (
                   selected.targets.map((t, idx) => {
                     const distSummary = t.isOutOfRange
-                      ? tr(`超距 · 直线 ${t.straightDistance || t.distance}`,`Too far · direct ${t.straightDistance || t.distance}`)
+                      ? trf("超距 · 直线 {0}","Too far · direct {0}",t.straightDistance || t.distance)
                       : (t.isRoadDistance
-                        ? tr(`沿路 ${t.distance} · 直线 ${t.straightDistance || t.distance}`,`Road ${t.distance} · Direct ${t.straightDistance || t.distance}`)
-                        : tr(`直线 ${t.distance}`,`Direct ${t.distance}`));
+                        ? trf("沿路 {0} · 直线 {1}","Road {0} · Direct {1}",t.distance,t.straightDistance || t.distance)
+                        : trf("直线 {0}","Direct {0}",t.distance));
                     const isExpanded = expandedArmKey === t.armKey;
                     const armState = isExpanded
                       ? evaluateByteDraft(armLabelDraft, t.customLabel, MAX_FIXED64_BYTES)
                       : evaluateByteDraft("", t.customLabel, MAX_FIXED64_BYTES);
                     const armPlaceholder = !armState.saved && t.name
-                      ? tr(`留空跟随建筑原名：${t.name}`,`Default: ${t.name}`)
+                      ? trf("留空跟随建筑原名：{0}","Default: {0}",t.name)
                       : tr("留空则使用建筑原名","Leave blank for the building name.");
                     return (
                     <div key={t.armKey} className={styles.targetCard}>
                       <div className={styles.targetRow}>
                         <div className={styles.miniBtn} onClick={() => dbActions.cycleTargetDirection(t.armKey)}>
-                          {t.dirLabel || tr("拓扑","Route")}
+                          {t.dirLabel ? dataLabel(t.dirLabel) : tr("拓扑","Route")}
                         </div>
                         {t.isOutOfRange && <div className={styles.warnBadge}>{tr("超距","Too far")}</div>}
                         <div className={styles.targetName}>{`#${idx + 1} ${t.name}`}</div>
@@ -956,13 +983,13 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
                     MAX_FIXED64_BYTES
                   );
                   const stationTitle = selected.infoBoard?.hasBoundStop
-                    ? tr(`站名与绑定（${selected.infoBoard.stopCount} 个站台）`,`Station & stops (${selected.infoBoard.stopCount} stops)`)
+                    ? trf("站名与绑定（{0} 个站台）","Station & stops ({0} stops)",selected.infoBoard.stopCount)
                     : tr("站名与绑定","Station and stops");
                   return (
                 <div className={styles.section}>
                   {renderByteHeader(stationState, stationTitle)}
                   {!selected.infoBoard?.hasBoundStop && selected.infoBoard?.emptyPrompt &&
-                    <div className={styles.note}>{selected.infoBoard.emptyPrompt}</div>}
+                    <div className={styles.note}>{dataLabel(selected.infoBoard.emptyPrompt)}</div>}
                   {renderByteInputRow({
                     draft: stationNameDraft,
                     state: stationState,
@@ -1012,9 +1039,9 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
                           {selected.infoBoard.boundTargets.map((bt) => (
                             <div key={`${bt.entityIndex}_${bt.entityVersion}`} className={styles.targetCard}>
                               <div className={styles.targetRow}>
-                                <div className={styles.miniBtn}>{bt.kind}</div>
+                                <div className={styles.miniBtn}>{dataLabel(bt.kind)}</div>
                                 <div className={styles.targetName}>{bt.name}</div>
-                                <div className={styles.targetDist}>{bt.noMatchingPlatform ? tr("未匹配","No match") : tr(`${bt.routes}线`,`${bt.routes} lines`)}</div>
+                                <div className={styles.targetDist}>{bt.noMatchingPlatform ? tr("未匹配","No match") : trf("{0}线","{0} lines",bt.routes)}</div>
                                 <div
                                   className={styles.miniBtn}
                                   onClick={() => dbActions.removeTransitTarget(bt.entityIndex, bt.entityVersion)}
@@ -1036,7 +1063,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
                             .map((c) => (
                               <div key={`${c.entityIndex}_${c.entityVersion}`} className={styles.targetCard}>
                                 <div className={styles.targetRow}>
-                                  <div className={styles.miniBtn}>{c.kind}</div>
+                                  <div className={styles.miniBtn}>{dataLabel(c.kind)}</div>
                                   <div className={styles.targetName}>{c.name}</div>
                                   <div className={styles.targetDist}>{c.dist}</div>
                                   <div
@@ -1065,10 +1092,10 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
           </>
         )}
         {current?.mode===1 && activeTab==="routes" && <>
-          {!current.infoBoard?.rows.length && <button className={styles.link} onClick={()=>show("content")}>{current.infoBoard?.emptyPrompt || tr("暂无线路，检查站点和交通类型","Check stops and transport filters.")}</button>}
+          {!current.infoBoard?.rows.length && <button className={styles.link} onClick={()=>show("content")}>{current.infoBoard?.emptyPrompt ? dataLabel(current.infoBoard.emptyPrompt) : tr("暂无线路，检查站点和交通类型","Check stops and transport filters.")}</button>}
                 {selected?.infoBoard && orderedRoutes.length > 0 && (
                   <div className={styles.section}>
-                    <div className={styles.sectionTitle}>{tr(`线路与方向 (${orderedRoutes.length} 条)`,`Lines & directions (${orderedRoutes.length})`)}</div>
+                    <div className={styles.sectionTitle}>{trf("线路与方向 ({0} 条)","Lines & directions ({0})",orderedRoutes.length)}</div>
                     {orderedRoutes.map(([rKey,r]) => {
                       const isEditing = editingRoute !== null && editingRoute.entityIndex === selected.entityIndex && editingRoute.key === rKey;
                       return (
@@ -1136,7 +1163,8 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
             <div className={styles.sectionTitle}>{tr("线路排版","Line layout")}</div>
             {current.panelLayout ? <div className={styles.note}>{current.panelLayout.startsWith("A")?tr("自动 ·","Auto ·")+(current.stationProfile||tr("等待线路","Waiting for lines"))+" · "+(current.autoSingle?tr("单班大字","Single service"):tr("多行队列","Multi-line")):current.panelLayout.startsWith("P")?tr("站台按优先级显示单班，可在排版页开启逐班翻页。","One service at a time. Enable paging in Layout to cycle."):tr("门厅按可用空间显示，多行支持简洁或动态站序。","Concourse boards fit multiple rows in the available space.")}</div> :
             buttons(LAYOUT_LABELS,current.layoutPreset,dbActions.setLayoutPreset)}
-            {(current.panelLayout?.startsWith("H") || (current.panelLayout?.startsWith("A") && !current.autoSingle)) && buttons([tr("简洁","Simple"),tr("动态站序","Live stops")],current.layoutPreset===4?1:0,i=>dbActions.setLayoutPreset(i?4:0))}
+            {nationalDesigns}
+            {(current.panelLayout?.startsWith("H") || (current.panelLayout?.startsWith("A") && !current.autoSingle)) && buttons([tr("简洁","Simple"),tr("动态站序","Live stops")],isNational(current.layoutPreset)?-1:current.layoutPreset===4?1:0,i=>dbActions.setLayoutPreset(i?4:0))}
             {current.layoutPreset===3 && <div className={styles.note}>{tr("红色已过，绿色待达。无匹配车辆时按本站划分。","Red marks past stops, green marks upcoming stops.")}</div>}
             {current.layoutPreset===4 && <div className={styles.note}>{tr("停靠车辆标绿并置顶，即将进站的车辆标为琥珀色，紧随其后。","Boarding services appear first in green, then arrivals in amber.")}{isPortraitQueue(current) ? tr("立牌固定双行显示方向和下一站，线路文字不滚动。右侧为等候人数，缺少数据时显示 —。","Tall queues use two static lines. A dash means the waiting count is unavailable.") :
                 tr("进站和停靠时展开上站、下站，离站后收起。","Nearby stops expand on arrival and collapse on departure.")}</div>}
@@ -1151,7 +1179,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
             <div className={styles.note}>{current.playbackMode===1 ? tr("先播线路，再依次播放海报。无线路时只播海报。","Show lines first, then posters. Without lines, only posters appear.") : tr("按顺序播放非空海报。长文字会延长停留。","Empty posters are skipped. Long text stays longer.")}</div>
             {posters.map((text,i)=><div key={i} className={styles.inputRow}>
               <button className={posterPage===i ? styles.miniBtnActive+" "+styles.miniBtn : styles.miniBtn}
-                onClick={()=>setPosterPage(i)}>{tr(`海报 ${i+1}`,`Poster ${i+1}`)}</button>
+                onClick={()=>setPosterPage(i)}>{trf("海报 {0}","Poster {0}",i+1)}</button>
               <input className={styles.textInput} placeholder={tr("主标题 | 副标题","Title / subtitle")} value={text}
                 onFocus={()=>{setPosterPage(i);inputFocusProps.onFocus();}} onBlur={inputFocusProps.onBlur}
                 onChange={e=>{const value=e.target.value;setPosters(old=>old.map((v,j)=>j===i ? value : v));}}/>
@@ -1169,7 +1197,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
                   {clockSettings(selected)}
                   {typography}
                   <div className={styles.sectionTitle}>
-                    {tr(`线路显示 · 置顶 ${selected.effectiveFixedRows} 行 · 共 ${selected.linePages} 页`,`Pinned: ${selected.effectiveFixedRows} · Pages: ${selected.linePages}`)}
+                    {trf("线路显示 · 置顶 {0} 行 · 共 {1} 页","Pinned: {0} · Pages: {1}",selected.effectiveFixedRows,selected.linePages)}
                   </div>
                   <div className={styles.row}>
                     <span>{selected.layoutPreset===4 && selected.enableScrollZone ? tr("至少置顶","Min. pinned") : tr("固定行数","Pinned rows")}</span>
@@ -1186,7 +1214,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
                             }
                             onClick={() => { if (!disabled) dbActions.setFixedRowCount(cnt); }}
                           >
-                            {cnt === 0 ? (selected.layoutPreset===4 && selected.enableScrollZone ? tr("自动","Auto") : tr("不固定","None")) : tr(`${cnt}行`,String(cnt))}
+                            {cnt === 0 ? (selected.layoutPreset===4 && selected.enableScrollZone ? tr("自动","Auto") : tr("不固定","None")) : trf("{0}行","{0}",cnt)}
                           </div>
                         );
                       })}
@@ -1381,7 +1409,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
                     </div>
                   </div>
                   <div className={styles.row}>
-                    <span className={styles.rowLabel}>{tr(`暗化蒙层 (${Math.round(selected.overlayAlpha * 100)}%)`,`Overlay (${Math.round(selected.overlayAlpha * 100)}%)`)}</span>
+                    <span className={styles.rowLabel}>{trf("暗化蒙层 ({0}%)","Overlay ({0}%)",Math.round(selected.overlayAlpha * 100))}</span>
                     <div className={styles.btnGroup}>
                       <div className={styles.miniBtn} onClick={() => dbActions.setOverlayAlpha(selected.overlayAlpha - 0.1)}>-</div>
                       <div className={styles.miniBtn} onClick={() => dbActions.setOverlayAlpha(selected.overlayAlpha + 0.1)}>+</div>
@@ -1424,7 +1452,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
               {typography}
               {/* DB-15: Honest calibrated screen brightness */}
               <div className={styles.row}>
-                <span className={styles.rowLabel}>{tr(`屏幕亮度 (${Math.round(selected.emissive * 100)}%)`,`Brightness (${Math.round(selected.emissive * 100)}%)`)}</span>
+                <span className={styles.rowLabel}>{trf("屏幕亮度 ({0}%)","Brightness ({0}%)",Math.round(selected.emissive * 100))}</span>
                 <div className={styles.btnGroup}>
                   <div className={styles.miniBtn} onClick={() => dbActions.setEmissiveIntensity(0)}>{tr("暗","Dim")}</div>
                   <div className={styles.miniBtn} onClick={() => dbActions.setEmissiveIntensity(0.45)}>{tr("标准","Normal")}</div>
@@ -1450,6 +1478,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
                   ))}
                 </div>
               )}
+              {nationalDesigns}
 
               <div className={styles.row}><span>{tr("背景 ·","Background ·")+(selected.bgMode===1 ? selected.bgPng || tr("未选择图片","No image") : tr("纯色与底纹","Solid and pattern"))}</span>
                 <button className={styles.link} onClick={()=>show("resources")}>{tr("更换背景","Change")}</button>
@@ -1587,7 +1616,7 @@ const SUBTITLE_PRESETS = ["", tr("1号站台","Platform 1"), tr("2号站台","Pl
         </div>
         <button className={styles.commit} onClick={()=>dbActions.finishPosition(true)}>{tr("固定","Lock")}</button>
       </> : picking ? <button className={styles.commit} onClick={()=>dbActions.setMode(0)}>
-        {activeMode===5 ? tr("取消移动","Cancel move") : tr("结束点选","Finish")}
+        {activeMode===5 ? tr("取消移动","Cancel move") : tr("结束点选","Done")}
       </button> : current ? <>
         {confirmDelete ? <div className={styles.segment}>
           <button onClick={()=>setConfirmDelete(false)}>{tr("取消","Cancel")}</button>

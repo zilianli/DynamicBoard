@@ -87,6 +87,16 @@ namespace DynamicBoard.Components
                     SupportExtension = ClampSupportExtension(extension);
                 }
 
+                // Out-of-range values from damaged saves; valid values are unchanged.
+                if (Mode > SignMode.TransitInfoBoard) Mode = SignMode.TransitInfoBoard;
+                if (Size > BoardSize.XXL) Size = BoardSize.Medium;
+                if (Mount > MountType.Suspended) Mount = MountType.Freestanding;
+                NormalOffset = Core.SignLogicHelpers.FiniteOr(NormalOffset, 0f);
+                ElevationOffset = Core.SignLogicHelpers.FiniteOr(ElevationOffset, 0f);
+                ManualYaw = Core.SignLogicHelpers.FiniteOr(ManualYaw, 0f);
+                if (!math.all(math.isfinite(SurfaceNormal))) SurfaceNormal = new float3(0f, 0f, 1f);
+                RoadCurvePosition = math.saturate(Core.SignLogicHelpers.FiniteOr(RoadCurvePosition, 0.5f));
+
                 if (Mode == SignMode.TransitInfoBoard && Size == BoardSize.Totem)
                 {
                     Mount = MountType.Freestanding;

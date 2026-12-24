@@ -1,4 +1,4 @@
-# Local checks only. Never invokes ModPublisher or writes to the game profile.
+﻿# Local checks only. Never invokes ModPublisher or writes to the game profile.
 param(
     [int]$Revision = 242,
     [string]$Package = "$PSScriptRoot/DynamicBoard-QA$Revision.zip",
@@ -11,7 +11,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ui = Join-Path $PSScriptRoot '../DynamicBoard/UI'
-[xml]$xml = Get-Content -LiteralPath $Configuration -Raw
+[xml]$xml = Get-Content -LiteralPath $Configuration -Raw -Encoding UTF8
 $version = (Get-Content -LiteralPath $Launcher -Raw | ConvertFrom-Json).version
 $run = Select-String -LiteralPath $SceneLog -Pattern '^Game version: (\S+)' | Select-Object -Last 1
 $target = $xml.Publish.GameVersion.Value
@@ -29,7 +29,7 @@ if ($moduleId -cne 'DynamicBoard' -or $xml.Publish.DisplayName.Value -cne 'Dynam
     throw 'Unexpected module ID or public display name'
 }
 $shots = @($xml.Publish.Screenshot | ForEach-Object { $_.Value })
-if (($shots -join ',') -cne 'Properties/station.png,Properties/layout.png,Properties/palette.png,Properties/resources.png,Properties/clock-en.png,Properties/frame-en.png') {
+if (($shots -join ',') -cne 'Properties/styles-1.1.jpg,Properties/station.png,Properties/layout.png,Properties/palette.png,Properties/resources.png,Properties/clock-en.png,Properties/frame-en.png') {
     throw 'Unexpected screenshot list'
 }
 foreach ($shot in $shots) {

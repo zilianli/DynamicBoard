@@ -22,7 +22,11 @@ namespace DynamicBoard.Systems
         private quaternion m_AnchorRotation, m_DraftRotation;
         private float m_YawDelta, m_StartAngle;
         private Vector2 m_ArcCenter;
-        private const float ArcWidth = 148f, ArcHeight = 92f, ArcHalfAngle = 52f;
+        private const float ArcWidth = 122f, ArcHeight = 92f, ArcHalfAngle = 32f;
+        private int m_HoverAxis = -1;
+        private HandleCanvas m_Handles;
+        // An axis seen almost end-on has no usable direction on screen.
+        private const float MinForeshortening = .18f;
         public string DraftValues { get; private set; } = "[]";
         private int m_DragAxis = -1;
         private InputAction m_AxisButton;
@@ -150,7 +154,7 @@ namespace DynamicBoard.Systems
                 ShowFrame = style.ShowFrame != 0, StandStyle = style.StandStyle, SupportExtension = Extension
             });
             DraftValues = System.FormattableString.Invariant($"[{m_Delta.x:0.00},{m_Delta.y:0.00},{m_Delta.z:0.00},{m_YawDelta:0.00},{Extension:0.00},{(HoldSupport ? 1 : 0)},{(HasSupport ? 1 : 0)}]");
-            StatusHint = "拖动直箭头平移，拖动弧线水平旋转。按住 Shift 慢速微调。";
+            StatusHint = UiText.T("拖动直箭头平移，拖动弧线水平旋转。按住 Shift 慢速微调。", "Drag straight arrows to move, the arc to rotate. Hold Shift for fine steps.");
         }
 
         public void FinishPosition(bool commit)
@@ -171,7 +175,7 @@ namespace DynamicBoard.Systems
                 Mod.log.Info($"Fixed sign #{e.Index} size={d.Size} mount={d.Mount} delta={m_Delta} yaw={m_YawDelta:0.00} support={d.SupportExtension:0.00}m");
             }
             SetMode(DynamicBoardToolMode.SelectAndEdit);
-            StatusHint = commit ? "位置已固定" : "已取消，保留原位";
+            StatusHint = commit ? UiText.T("位置已固定", "Position confirmed") : UiText.T("已取消，保留原位", "Cancelled, position unchanged");
             OnStateChanged?.Invoke();
         }
 
@@ -235,12 +239,10 @@ namespace DynamicBoard.Systems
                 SignLogicHelpers.GetBoardScreenCenterY(m_DraftData.Size, m_DraftData.Mount);
             Vector3 pivot = (Vector3)(m_Anchor + m_Delta) + Vector3.up * height;
             Vector3 screen = cam.WorldToScreenPoint(pivot);
-            if (screen.z <= cam.nearClipPlane) return;
+            if (screen.z <= cam.nearClipPlane) { m_HoverAxis = -1; return; }
             float unit = Mathf.Clamp(cam.pixelHeight / 1080f, .85f, 2f);
             float length = unit * 98f;
             float pixel = 2f * (cam.orthographic ? 1f : screen.z) / (Mathf.Abs(cam.projectionMatrix.m11) * cam.pixelHeight);
-            var buffer = m_EditOverlay.GetBuffer(out var deps);
-            deps.Complete();
             int hover = -1;
             float closest = 17f * unit;
             Vector2 relative = (pickPoint - (Vector2)screen) / unit;
@@ -251,34 +253,11 @@ namespace DynamicBoard.Systems
                 hover = 3;
                 closest = arcError;
             }
-            // Put the handles in front of the translucent ghost, preserving their exact screen position.
-            float depth = Mathf.Min(screen.z, Mathf.Max(cam.nearClipPlane * 1.5f, .035f * screen.z));
-            Vector3 origin = cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, depth));
-            float drawPixel = cam.orthographic ? pixel : pixel * depth / screen.z;
-            var right = cam.transform.right * (drawPixel * unit);
-            var up = cam.transform.up * (drawPixel * unit);
-            var rim = new Color(.018f, .038f, .077f);
-            var gold = new Color(1f, .79f, .075f);
-            Vector3 Point(Vector2 p) => origin + right * p.x + up * p.y;
-            void Stroke(Vector2 a, Vector2 b, Color ink, float width) =>
-                buffer.DrawLine(ink, new Line3.Segment(Point(a), Point(b)), drawPixel * unit * width, true);
-            // A solid tapered head with a contrasting edge stays legible over the cyan preview.
-            void Head(Vector2 tip, Vector2 direction, Color ink, bool hot)
-            {
-                Vector2 side = new Vector2(-direction.y, direction.x);
-                Vector2 back = tip - direction * (hot ? 23f : 19f);
-                Vector2 wing = side * (hot ? 11f : 9f);
-                Stroke(back + wing, tip, rim, 5);
-                Stroke(back - wing, tip, rim, 5);
-                Stroke(back + wing, back - wing, rim, 5);
-                for (int k = -4; k <= 4; k++)
-                    Stroke(back + wing * (k * .25f), tip, ink, 3);
-            }
             for (int i = 0; i < 3; i++)
             {
                 var axis = i == 0 ? Vector3.right : i == 1 ? Vector3.up : Vector3.forward;
                 Vector2 projected = cam.WorldToScreenPoint(pivot + axis) - screen;
-                if (projected.sqrMagnitude < .001f) continue;
+                if (projected.magnitude * pixel < MinForeshortening) continue;
                 Vector2 dir = projected.normalized;
                 Vector2 offset = pickPoint - (Vector2)screen;
                 float error = (offset - dir * Mathf.Clamp(Vector2.Dot(offset, dir), 20f * unit, length)).magnitude;
@@ -300,7 +279,7 @@ namespace DynamicBoard.Systems
             {
                 var axis = i == 0 ? Vector3.right : i == 1 ? Vector3.up : Vector3.forward;
                 Vector2 projected = cam.WorldToScreenPoint(pivot + axis) - screen;
-                if (projected.sqrMagnitude < .001f) continue;
+                if (projected.magnitude * pixel < MinForeshortening) continue;
                 Vector2 dir = projected.normalized;
                 if (i == hover && pressed)
                 {
@@ -312,31 +291,88 @@ namespace DynamicBoard.Systems
                     m_PixelsPerMetre = Mathf.Max(.3f / pixel, projected.magnitude * (1f + m_DepthRatio));
                     m_DragGain = Keyboard.current?.shiftKey.isPressed == true ? .1f : 1f;
                 }
-                var color = i == 0 ? new Color(1f,.28f,.25f) : i == 1 ? new Color(.22f,.95f,.50f) : new Color(.16f,.53f,1f);
-                bool hot = i == hover || i == m_DragAxis;
-                if (hot) color = gold;
-                Vector2 tip = dir * (length / unit);
-                Stroke(Vector2.zero, tip - dir * 12, rim, hot ? 11 : 8);
-                Stroke(Vector2.zero, tip - dir * 12, color, hot ? 7 : 4);
-                Head(tip, dir, color, hot);
             }
-            Stroke(Vector2.left, Vector2.right, rim, 15);
-            Stroke(Vector2.left, Vector2.right, Color.white, 9);
-            bool turning = hover == 3 || m_DragAxis == 3;
-            Color arcInk = turning ? gold : new Color(.80f,.56f,1f);
-            for (int pass = 0; pass < 2; pass++)
+            m_HoverAxis = hover;
+        }
+
+        // Drawn from the rendering phase, after the camera has moved. The handles sit just in
+        // front of the lens, so a camera that is one frame old would fling them off the sign.
+        internal void DrawPositionHandles()
+        {
+            if (ActiveMode != DynamicBoardToolMode.FinePosition || !ValidSign(m_DraftEntity)) return;
+            var cam = m_CameraUpdateSystem?.activeCamera ?? Camera.main;
+            if (cam == null) return;
+            float height = m_DraftData.Mode == SignMode.StreetFingerpost ? 1.8f :
+                SignLogicHelpers.GetBoardScreenCenterY(m_DraftData.Size, m_DraftData.Mount);
+            Vector3 pivot = (Vector3)(m_Anchor + m_Delta) + Vector3.up * height;
+            Vector3 screen = cam.WorldToScreenPoint(pivot);
+            if (screen.z <= cam.nearClipPlane) return;
+            float unit = Mathf.Clamp(cam.pixelHeight / 1080f, .85f, 2f);
+            float length = unit * 98f;
+            float pixel = 2f * (cam.orthographic ? 1f : screen.z) / (Mathf.Abs(cam.projectionMatrix.m11) * cam.pixelHeight);
+            var canvas = m_Handles ?? (m_Handles = new HandleCanvas(m_RenderSystem.CreateHandleMaterial));
+            int hover = m_HoverAxis;
+            // Near the lens, so walls and the placement ghost never cover the handles.
+            float depth = Mathf.Min(screen.z, Mathf.Max(cam.nearClipPlane * 1.5f, .035f * screen.z));
+            Vector3 origin = cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, depth));
+            float drawPixel = cam.orthographic ? pixel : pixel * depth / screen.z;
+            var rim = new Color32(5, 10, 20, 255);
+            var white = new Color32(255, 255, 255, 255);
+            var gold = new Color32(255, 201, 19, 255);
+            // Handles that are not in use step back by darkening.
+            Color32 Dim(Color32 c, bool dim) => dim ? Color32.Lerp(c, rim, .5f) : c;
+            // A solid arrowhead on a slightly larger dark one.
+            void Arrow(Vector2 tip, Vector2 direction, float size, float half, Color32 ink)
             {
-                Vector2 last = ArcPoint(-45);
-                for (int j = 1; j <= 24; j++)
-                {
-                    Vector2 next = ArcPoint(-45 + j * 90f / 24f);
-                    Stroke(last, next, pass == 0 ? rim : arcInk, (pass == 0 ? 9 : 5) + (turning ? 2 : 0));
-                    last = next;
-                }
+                Vector2 side = new Vector2(-direction.y, direction.x);
+                Vector2 back = tip - direction * size;
+                canvas.Triangle(tip + direction * 4f, back - direction * 2.5f + side * (half + 3f),
+                    back - direction * 2.5f - side * (half + 3f), rim, 1);
+                canvas.Triangle(tip, back + side * half, back - side * half, ink, 3);
             }
-            Head(ArcPoint(-ArcHalfAngle), (ArcPoint(-ArcHalfAngle) - ArcPoint(-43)).normalized, arcInk, turning);
-            Head(ArcPoint(ArcHalfAngle), (ArcPoint(ArcHalfAngle) - ArcPoint(43)).normalized, arcInk, turning);
-            m_EditOverlay.AddBufferWriter(default);
+            int active = m_DragAxis >= 0 ? m_DragAxis : hover;
+            for (int i = 0; i < 3; i++)
+            {
+                var axis = i == 0 ? Vector3.right : i == 1 ? Vector3.up : Vector3.forward;
+                Vector2 projected = cam.WorldToScreenPoint(pivot + axis) - screen;
+                if (projected.magnitude * pixel < MinForeshortening) continue;
+                Vector2 dir = projected.normalized;
+                var color = i == 0 ? new Color32(255, 84, 92, 255) : i == 1 ? new Color32(115, 230, 71, 255) : new Color32(64, 158, 255, 255);
+                bool hot = i == active;
+                Vector2 tip = dir * (length / unit);
+                if (i == m_DragAxis) canvas.Line(-dir * 420f, dir * 420f, 1.6f, Dim(color, true), 0);
+                color = hot ? gold : Dim(color, active >= 0);
+                Vector2 from = dir * 11f, to = tip - dir * 14f;
+                canvas.Line(from, to, hot ? 9f : 7f, rim, 1);
+                canvas.Line(from, to, hot ? 5f : 3.5f, color, 2);
+                Arrow(tip, dir, hot ? 23f : 19f, hot ? 10f : 8f, color);
+            }
+            // A ring marks the pivot without covering the sign behind it.
+            for (int k = 0; k < 20; k++)
+            {
+                float a0 = k * Mathf.PI / 10f, a1 = (k + 1) * Mathf.PI / 10f;
+                Vector2 p0 = new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * 7f, p1 = new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * 7f;
+                canvas.Line(p0, p1, 5f, rim, 4);
+                canvas.Line(p0, p1, 2.4f, white, 5);
+            }
+            bool turning = active == 3;
+            Color32 arcInk = turning ? gold : Dim(new Color32(255, 107, 235, 255), active >= 0);
+            float sweep = ArcHalfAngle - 9f, thick = turning ? 10f : 8f;
+            Vector2 last = ArcPoint(-sweep);
+            for (int j = 1; j <= 12; j++)
+            {
+                Vector2 next = ArcPoint(-sweep + j * sweep / 6f);
+                canvas.Line(last, next, thick + 5f, rim, 1);
+                canvas.Line(last, next, thick, arcInk, 2);
+                canvas.Dot(last, thick * .5f, arcInk, 2);
+                last = next;
+            }
+            foreach (float way in new[] { -1f, 1f })
+            {
+                Vector2 tip = ArcPoint(way * (ArcHalfAngle + 6f));
+                Arrow(tip, (tip - ArcPoint(way * sweep)).normalized, 23f, turning ? 15f : 13f, arcInk);
+            }
+            canvas.Submit(cam, origin, drawPixel * unit, 1u);
         }
     }
 }

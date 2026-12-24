@@ -59,6 +59,23 @@ namespace DynamicBoard.Rendering
             new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         private const int kMaxFontMisses = 256;
 
+        // Scripts the CJK and Latin defaults lack (Hangul above all). Opened only when a glyph needs them.
+        private static readonly string[] s_FallbackFonts =
+        {
+            "malgunbd.ttf", "malgun.ttf",                  // Hangul
+            "YuGothB.ttc", "meiryob.ttc", "msgothic.ttc", // Japanese
+            "segoeuib.ttf", "arial.ttf"                    // Cyrillic, extended Latin
+        };
+        private const string kFallbackKeyPrefix = "__fallback_";
+        private const int kMaxFallbackMemo = 1024;
+        private readonly LoadedFontFace[] m_Fallbacks = new LoadedFontFace[s_FallbackFonts.Length];
+        private readonly bool[] m_FallbackTried = new bool[s_FallbackFonts.Length];
+        // codepoint -> fallback index, or -1 when no installed font has it.
+        private readonly Dictionary<int, int> m_FallbackByCodepoint = new Dictionary<int, int>();
+        private string m_DefaultLatinFile;
+        private string m_DefaultCjkFile;
+        internal int FallbackLoadAttempts { get; private set; }
+
         public IReadOnlyList<string> AvailableFontNames => m_AvailableFontNames;
         public string EffectiveFontsDir => string.IsNullOrEmpty(m_CustomFontsDir) ? ModDataPaths.FontsDir : m_CustomFontsDir;
 
@@ -96,7 +113,8 @@ namespace DynamicBoard.Rendering
             foreach (var kv in m_GlyphCache)
             {
                 if (!string.Equals(kv.Key.fontKey, "__default_latin", StringComparison.Ordinal) &&
-                    !string.Equals(kv.Key.fontKey, "__default_cjk", StringComparison.Ordinal))
+                    !string.Equals(kv.Key.fontKey, "__default_cjk", StringComparison.Ordinal) &&
+                    !kv.Key.fontKey.StartsWith(kFallbackKeyPrefix, StringComparison.Ordinal))
                 {
                     staleGlyphKeys.Add(kv.Key);
                 }
@@ -151,7 +169,10 @@ namespace DynamicBoard.Rendering
                 {
                     m_DefaultLatinFont = TryLoadFontFile("__default_latin", full);
                     if (m_DefaultLatinFont != null)
+                    {
+                        m_DefaultLatinFile = candidate;
                         break;
+                    }
                 }
             }
 
@@ -176,7 +197,10 @@ namespace DynamicBoard.Rendering
                 {
                     m_DefaultCjkFont = TryLoadFontFile("__default_cjk", full);
                     if (m_DefaultCjkFont != null)
+                    {
+                        m_DefaultCjkFile = candidate;
                         break;
+                    }
                 }
             }
 
@@ -309,6 +333,16 @@ namespace DynamicBoard.Rendering
                 }
             }
 
+            if (glyphIndex == 0)
+            {
+                LoadedFontFace fallback = FindFallback(codepoint, out int fallbackIndex);
+                if (fallback != null)
+                {
+                    chosen = fallback;
+                    glyphIndex = fallbackIndex;
+                }
+            }
+
             var cacheKey = (chosen.Name, codepoint, pixelHeight);
             if (m_GlyphCache.TryGetValue(cacheKey, out RasterizedGlyph cached))
                 return cached;
@@ -352,6 +386,54 @@ namespace DynamicBoard.Rendering
             return glyph;
         }
 
+        private LoadedFontFace FindFallback(int codepoint, out int glyphIndex)
+        {
+            glyphIndex = 0;
+            if (m_FallbackByCodepoint.TryGetValue(codepoint, out int known))
+            {
+                if (known < 0) return null;
+                glyphIndex = StbTrueType.stbtt_FindGlyphIndex(m_Fallbacks[known].Info, codepoint);
+                return m_Fallbacks[known];
+            }
+
+            if (m_FallbackByCodepoint.Count >= kMaxFallbackMemo)
+                m_FallbackByCodepoint.Clear();
+
+            for (int i = 0; i < s_FallbackFonts.Length; i++)
+            {
+                LoadedFontFace face = LoadFallback(i);
+                if (face == null) continue;
+                glyphIndex = StbTrueType.stbtt_FindGlyphIndex(face.Info, codepoint);
+                if (glyphIndex == 0) continue;
+                m_FallbackByCodepoint[codepoint] = i;
+                return face;
+            }
+
+            m_FallbackByCodepoint[codepoint] = -1;
+            return null;
+        }
+
+        private LoadedFontFace LoadFallback(int index)
+        {
+            if (m_FallbackTried[index]) return m_Fallbacks[index];
+            m_FallbackTried[index] = true;
+
+            string file = s_FallbackFonts[index];
+            // Already searched as a default face.
+            if (string.Equals(file, m_DefaultLatinFile, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(file, m_DefaultCjkFile, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            string winFonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            if (string.IsNullOrEmpty(winFonts)) return null;
+            string full = Path.Combine(winFonts, file);
+            if (!File.Exists(full)) return null;
+
+            FallbackLoadAttempts++;
+            m_Fallbacks[index] = TryLoadFontFile(kFallbackKeyPrefix + file, full);
+            return m_Fallbacks[index];
+        }
+
         public float MeasureTextWidth(string requestedFontName, string text, int pixelHeight)
         {
             if (string.IsNullOrEmpty(text))
@@ -387,6 +469,15 @@ namespace DynamicBoard.Rendering
             m_LoadedFonts.Clear();
             m_FontRetryAt.Clear();
             m_GlyphCache.Clear();
+
+            for (int i = 0; i < m_Fallbacks.Length; i++)
+            {
+                m_Fallbacks[i]?.Dispose();
+                m_Fallbacks[i] = null;
+                m_FallbackTried[i] = false;
+            }
+            m_FallbackByCodepoint.Clear();
+            m_DefaultLatinFile = m_DefaultCjkFile = null;
 
             if (m_DefaultLatinFont != null && m_DefaultLatinFont != m_DefaultCjkFont)
             {

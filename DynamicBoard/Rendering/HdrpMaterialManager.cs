@@ -153,6 +153,16 @@ namespace DynamicBoard.Rendering
             return mat;
         }
 
+        // Flat, unlit colour for the position handles.
+        public Material CreateHandleMaterial(Color32 color)
+        {
+            var mat = new Material(m_PreviewMaterial) { name = "DynamicBoard_HandleInk" };
+            mat.SetTexture(s_UnlitColorMapId, m_WhiteTexture);
+            mat.SetColor(s_UnlitColorId, color);
+            mat.SetColor(s_BaseColorId, color);
+            return mat;
+        }
+
         public Material CreateScreenMaterialInstance()
         {
             bool usingUnlit = m_UnlitShader != null;
@@ -172,7 +182,8 @@ namespace DynamicBoard.Rendering
         {
             var block = frame ? m_FrameTint : m_FaceTint;
             color.a = 1f;
-            block.SetColor(m_UnlitShader != null ? s_UnlitColorId : s_BaseColorId, color);
+            block.SetColor(s_UnlitColorId, color);
+            block.SetColor(s_BaseColorId, color);
             return block;
         }
 
@@ -217,7 +228,7 @@ namespace DynamicBoard.Rendering
                 return;
 
             baseColor.a = 1f;
-            if (m_UnlitShader != null)
+            if (m_UnlitShader != null && mat.shader == m_UnlitShader)
             {
                 Texture2D finishTex = finish == FrameFinish.Glossy ? m_GlossyFinishTexture : m_MatteFinishTexture;
                 // Slightly boost glossy luminance so metallic specular sheen reads clearly on dark anodized frames
@@ -231,6 +242,7 @@ namespace DynamicBoard.Rendering
             }
             else
             {
+                mat.SetTexture(s_BaseColorMapId, m_WhiteTexture);
                 mat.SetColor(s_BaseColorId, baseColor);
                 mat.SetFloat("_Metallic", finish == FrameFinish.Glossy ? 0.80f : 0.18f);
                 mat.SetFloat("_Smoothness", finish == FrameFinish.Glossy ? 0.84f : 0.22f);

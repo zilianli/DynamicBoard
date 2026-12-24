@@ -406,6 +406,7 @@ namespace DynamicBoard.Systems
         private int m_MotionCursor;
         private readonly List<EntityRenderCache> m_Animated = new List<EntityRenderCache>(8);
         private int m_AssetGeneration = 1;
+        private int m_BoardTextGeneration = BoardText.Generation;
         private const int kMaxBakesPerFrame = SignLogicHelpers.kDefaultMaxBakesPerFrame;
         private const int kMaxBakeTexturesPerFrame = SignLogicHelpers.kDefaultMaxBakeTexturesPerFrame;
         private const int kMaxCleanupsPerFrame = 8;
@@ -589,6 +590,13 @@ namespace DynamicBoard.Systems
             if (!m_MaterialManager.EnsureInitialized())
                 return;
 
+            // Boards that follow the game language are baked again after it changes.
+            if (m_BoardTextGeneration != BoardText.Generation)
+            {
+                m_BoardTextGeneration = BoardText.Generation;
+                m_AssetGeneration++;
+            }
+
             Camera cam = m_CameraUpdateSystem != null ? m_CameraUpdateSystem.activeCamera : Camera.main;
             if (cam == null)
                 return;
@@ -601,9 +609,7 @@ namespace DynamicBoard.Systems
             }
             float3 camPos = cam.transform.position;
             float maxRenderDist = Mod.InstanceSetting != null ? Mod.InstanceSetting.RenderDistance : 240f;
-            float maxRenderDistSq = maxRenderDist * maxRenderDist;
-            float contentDistance = SignLogicHelpers.ScreenRangeMeters(maxRenderDist, Mod.InstanceSetting?.ScreenDistance ?? 150);
-            float contentDistanceSq = contentDistance * contentDistance;
+            var ranges = new SignLogicHelpers.SignRanges(maxRenderDist, Mod.InstanceSetting?.ScreenDistance ?? 150);
             float now = UnityEngine.Time.unscaledTime;
             m_LastUpdateTime = now;
             var terrain = UndergroundEditing ? m_UndergroundTerrain.GetHeightData(waitForPending: false) : default;
@@ -641,7 +647,7 @@ namespace DynamicBoard.Systems
                         {
                             float pDistSq = math.distancesq(camPos, transforms[p].m_Position);
                             if ((bestPriorityRank == 0 && pDistSq >= bestPriorityDistSq) ||
-                                SignLogicHelpers.GetSignDetail(pDistSq, maxRenderDistSq, contentDistanceSq) != SignLogicHelpers.SignDetail.Content)
+                                pDistSq > ranges.MaxContentSq)
                             {
                                 continue;
                             }
@@ -654,6 +660,8 @@ namespace DynamicBoard.Systems
                             }
 
                             var pSignData = EntityManager.GetComponentData<DynamicSignData>(pEntity);
+                            if (ranges.Detail(pDistSq, pSignData.Mode, pSignData.Size) != SignLogicHelpers.SignDetail.Content)
+                                continue;
                             bool pReady = pCache.InfoBoardTexture != null && pCache.InfoBoardMaterial != null;
                             bool pContentChanged = pCache.BakedRevision != pSignData.ContentRevision;
                             bool pHasState = m_TransitInfoSystem.TryGetResolvedState(pEntity, out ResolvedInfoBoardState pState);
@@ -692,7 +700,7 @@ namespace DynamicBoard.Systems
                                     pIsCovered = IsCoveredByLiveFarShareForScheduling(
                                         pEntity, in pSignData, in pStyleCheck, pCache, pState, pDistSq,
                                         pDirtyCheck, pAssetOutdatedCheck, pScrollDue, pEntity == m_HighlightedEntity,
-                                        now, camPos, maxRenderDistSq, contentDistanceSq);
+                                        now, camPos, in ranges);
                                 }
 
                                 if (ProtectDepartureDonor(pEntity, pCache, pState, pDirtyCheck, pAssetOutdatedCheck, now, pIsCovered))
@@ -727,7 +735,7 @@ namespace DynamicBoard.Systems
                                 TryQueueNearStaticCopy(
                                     pEntity, pSignData, pStyle, pCache, pStageState, bestPriorityDistSq,
                                     pDirty, pAssetOutdated, pHighlighted,
-                                    entities, transforms, camPos, maxRenderDistSq, contentDistanceSq))
+                                    entities, transforms, camPos, in ranges))
                             {
                                 priorityBakedIndex = bestPriorityIndex;
                             }
@@ -787,12 +795,14 @@ namespace DynamicBoard.Systems
 
                         var transform = transforms[i];
                         float distSq = math.distancesq(camPos, transform.m_Position);
-                        var detail = SignLogicHelpers.GetSignDetail(distSq, maxRenderDistSq, contentDistanceSq);
-                        if (detail == SignLogicHelpers.SignDetail.Hidden)
+                        if (distSq > ranges.MaxModelSq)
                             continue;
 
                         Entity entity = entities[i];
                         var signData = EntityManager.GetComponentData<DynamicSignData>(entity);
+                        var detail = ranges.Detail(distSq, signData.Mode, signData.Size);
+                        if (detail == SignLogicHelpers.SignDetail.Hidden)
+                            continue;
                         var style = EntityManager.GetComponentData<SignStyleData>(entity);
                         bool undergroundOverlay = UndergroundEditing && signData.Mode == SignMode.TransitInfoBoard &&
                             transform.m_Position.y < Game.Simulation.TerrainUtils.SampleHeight(ref terrain, transform.m_Position) - .3f;
@@ -927,7 +937,7 @@ namespace DynamicBoard.Systems
                                 IsCoveredByLiveFarShareForScheduling(
                                     entity, in signData, in style, cache, resolvedInfoState, distSq,
                                     hasDirty, assetOutdated, scrollChanged, highlighted,
-                                    now, camPos, maxRenderDistSq, contentDistanceSq);
+                                    now, camPos, in ranges);
 
                             // Keep drawing protected donors, but exclude them from spare-budget bakes too.
                             bool holdDeparture = infoBoardReady && !scrollChanged &&
@@ -958,7 +968,7 @@ namespace DynamicBoard.Systems
                                     TryQueueNearStaticCopy(
                                         entity, signData, style, cache, resolvedInfoState, distSq,
                                         hasDirty, assetOutdated, highlighted,
-                                        entities, transforms, camPos, maxRenderDistSq, contentDistanceSq);
+                                        entities, transforms, camPos, in ranges);
 
                                 if (!queuedNearCopy)
                                 {
@@ -2074,8 +2084,7 @@ namespace DynamicBoard.Systems
         private void EnsureSameFrameShareDonorsSeeded(
             float now,
             float3 camPos,
-            float maxRenderDistSq,
-            float contentDistanceSq)
+            in SignLogicHelpers.SignRanges ranges)
         {
             if (m_SameFrameShareDonorsSeeded)
                 return;
@@ -2098,11 +2107,12 @@ namespace DynamicBoard.Systems
 
                 float3 dPos = EntityManager.GetComponentData<Game.Objects.Transform>(dEntity).m_Position;
                 float dDistSq = math.distancesq(camPos, dPos);
-                if (SignLogicHelpers.GetSignDetail(dDistSq, maxRenderDistSq, contentDistanceSq) != SignLogicHelpers.SignDetail.Content)
+                if (dDistSq > ranges.MaxContentSq)
                     continue;
 
                 var dSignData = EntityManager.GetComponentData<DynamicSignData>(dEntity);
-                if (dSignData.Mode != SignMode.TransitInfoBoard ||
+                if (ranges.Detail(dDistSq, dSignData.Mode, dSignData.Size) != SignLogicHelpers.SignDetail.Content ||
+                    dSignData.Mode != SignMode.TransitInfoBoard ||
                     dCache.BakedRevision != dSignData.ContentRevision ||
                     dCache.BakedAssetGeneration != m_AssetGeneration ||
                     dCache.InfoBoardTexture == null ||
@@ -2134,8 +2144,7 @@ namespace DynamicBoard.Systems
             bool highlighted,
             float now,
             float3 camPos,
-            float maxRenderDistSq,
-            float contentDistanceSq)
+            in SignLogicHelpers.SignRanges ranges)
         {
             if (cache == null || recState == null)
                 return false;
@@ -2194,7 +2203,8 @@ namespace DynamicBoard.Systems
             {
                 float3 pdPos = EntityManager.GetComponentData<Game.Objects.Transform>(prev.DonorEntity).m_Position;
                 float pdDistSq = math.distancesq(camPos, pdPos);
-                if (SignLogicHelpers.GetSignDetail(pdDistSq, maxRenderDistSq, contentDistanceSq) == SignLogicHelpers.SignDetail.Content)
+                var pdSignData = EntityManager.GetComponentData<DynamicSignData>(prev.DonorEntity);
+                if (ranges.Detail(pdDistSq, pdSignData.Mode, pdSignData.Size) == SignLogicHelpers.SignDetail.Content)
                 {
                     var pdStyle = EntityManager.GetComponentData<SignStyleData>(prev.DonorEntity);
                     if (SignLogicHelpers.IsInfoBoardStyleShareable(in pdStyle, prevDonorCache.AdCount) &&
@@ -2206,7 +2216,7 @@ namespace DynamicBoard.Systems
             }
 
             // O(1) Check B: Same-frame baked/staged or recently-committed (<=8 hints, zero full-table scan) exact donor.
-            EnsureSameFrameShareDonorsSeeded(now, camPos, maxRenderDistSq, contentDistanceSq);
+            EnsureSameFrameShareDonorsSeeded(now, camPos, in ranges);
             if (m_SameFrameShareDonors.Count == 0)
                 return false;
 
@@ -2370,8 +2380,7 @@ namespace DynamicBoard.Systems
             in NativeArray<Entity> entities,
             in NativeArray<Game.Objects.Transform> transforms,
             float3 camPos,
-            float maxRenderDistSq,
-            float contentDistanceSq)
+            in SignLogicHelpers.SignRanges ranges)
         {
             if (m_NearCopyCommittedIndexBuilt)
                 return;
@@ -2401,14 +2410,15 @@ namespace DynamicBoard.Systems
                 }
 
                 float dDistSq = math.distancesq(camPos, transforms[d].m_Position);
-                if (SignLogicHelpers.GetSignDetail(dDistSq, maxRenderDistSq, contentDistanceSq) != SignLogicHelpers.SignDetail.Content)
+                if (dDistSq > ranges.MaxContentSq)
                     continue;
 
                 if (FindActiveStagingSlot(dEntity) >= 0)
                     continue;
 
                 var dSignData = EntityManager.GetComponentData<DynamicSignData>(dEntity);
-                if (dCache.BakedRevision != dSignData.ContentRevision)
+                if (ranges.Detail(dDistSq, dSignData.Mode, dSignData.Size) != SignLogicHelpers.SignDetail.Content ||
+                    dCache.BakedRevision != dSignData.ContentRevision)
                     continue;
 
                 var dStyle = EntityManager.GetComponentData<SignStyleData>(dEntity);
@@ -2483,8 +2493,7 @@ namespace DynamicBoard.Systems
             in NativeArray<Entity> entities,
             in NativeArray<Game.Objects.Transform> transforms,
             float3 camPos,
-            float maxRenderDistSq,
-            float contentDistanceSq)
+            in SignLogicHelpers.SignRanges ranges)
         {
             if (cache == null ||
                 recState == null ||
@@ -2554,7 +2563,7 @@ namespace DynamicBoard.Systems
                 if (!clearing && !m_NearCopyCommittedIndexBuilt)
                 {
                     EnsureNearStaticCopyCommittedDonorsIndexed(
-                        in entities, in transforms, camPos, maxRenderDistSq, contentDistanceSq);
+                        in entities, in transforms, camPos, in ranges);
                     m_NearCopyDonors.TryGetValue(recKey, out donor);
                 }
             }
@@ -3236,22 +3245,24 @@ namespace DynamicBoard.Systems
                     if (slot == 0)
                     {
                         // All targets out of range (>1km): single placeholder arm follows pole yaw.
+                        string outOfRange = BoardText.Get("目标超出 1km", BoardText.Resolve(style.TextFlags));
                         StreetArmSlotVisualKey desiredKey = StreetArmSlotVisualKey.Create(
-                            "目标超出 1km", ">1km", false, default, default, default, BackgroundPattern.None);
+                            outOfRange, ">1km", false, default, default, default, BackgroundPattern.None);
                         BakeOrReuseStreetArmSlot(
                             cache, 0, previousCount, forceFullStreetBake, globalStyleMatches,
-                            "目标超出 1km", ">1km", float.NaN, style, default, in desiredKey);
+                            outOfRange, ">1km", float.NaN, style, default, in desiredKey);
                         slot = 1;
                     }
                 }
                 else
                 {
                     // Empty placeholder arm follows pole yaw.
+                    string pickTarget = BoardText.Get("选择目标建筑", BoardText.Resolve(style.TextFlags));
                     StreetArmSlotVisualKey desiredKey = StreetArmSlotVisualKey.Create(
-                        "选择目标建筑", "≤1km", false, default, default, default, BackgroundPattern.None);
+                        pickTarget, "≤1km", false, default, default, default, BackgroundPattern.None);
                     BakeOrReuseStreetArmSlot(
                         cache, 0, previousCount, forceFullStreetBake, globalStyleMatches,
-                        "选择目标建筑", "≤1km", float.NaN, style, default, in desiredKey);
+                        pickTarget, "≤1km", float.NaN, style, default, in desiredKey);
                     slot = 1;
                 }
 
@@ -3313,7 +3324,7 @@ namespace DynamicBoard.Systems
                 else
                 {
                     cache.InfoBoardTexture = m_TextureBaker.BakeInfoBoard(
-                        "动态信息板", null, hasBoundStop: false, signData.Size, style, cache.Page, cache.InfoBoardTexture, roundedCorners, now - cache.PageStart, cache.Bands, adTick:cache.AdIndex);
+                        BoardText.Get("动态信息板", BoardText.Resolve(style.TextFlags)), null, hasBoundStop: false, signData.Size, style, cache.Page, cache.InfoBoardTexture, roundedCorners, now - cache.PageStart, cache.Bands, adTick:cache.AdIndex);
                 }
 
                 cache.Clock = m_TextureBaker.LastClock;
@@ -3745,6 +3756,12 @@ namespace DynamicBoard.Systems
             return m_SuspendedHardwareMeshes;
         }
 
+        internal Material CreateHandleMaterial(Color32 color) =>
+            m_MaterialManager.EnsureInitialized() ? m_MaterialManager.CreateHandleMaterial(color) : null;
+
+        // 0 frames cast shadows (the original look), 1 they do not.
+        private static int Lighting => Mod.InstanceSetting?.SignLighting ?? 0;
+
         private static RenderParams CreateRenderParams(Camera cam, Material mat, ShadowCastingMode shadowMode, bool receiveShadows)
         {
             var rp = new RenderParams(mat)
@@ -3752,8 +3769,8 @@ namespace DynamicBoard.Systems
                 camera = cam,
                 layer = 0,
                 renderingLayerMask = kLightLayerOnlyNoDecals,
-                shadowCastingMode = shadowMode,
-                receiveShadows = receiveShadows,
+                shadowCastingMode = Lighting == 1 ? ShadowCastingMode.Off : shadowMode,
+                receiveShadows = Lighting != 1 && receiveShadows,
                 worldBounds = new Bounds(Vector3.zero, new Vector3(100000f, 100000f, 100000f))
             };
             return rp;

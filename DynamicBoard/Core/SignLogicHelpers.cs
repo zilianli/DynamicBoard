@@ -962,6 +962,20 @@ namespace DynamicBoard.Core
             return result;
         }
 
+        public static bool IsPids(InfoBoardLayoutPreset layout) => layout >= InfoBoardLayoutPreset.PidsChina;
+        // Layouts that put live calls first and rotate the remaining directions.
+        public static bool IsQueueLayout(InfoBoardLayoutPreset layout) => layout >= InfoBoardLayoutPreset.DynamicQueue;
+
+        public const string kPidsDefaultPanels = "A:0,0,20,3;0,3,20,15;0,18,20,2;-";
+        // PIDS faces always need zones, even if the player cleared them.
+        public static string EffectivePanelLayout(InfoBoardLayoutPreset preset, string layout) =>
+            string.IsNullOrEmpty(layout) && IsPids(preset) ? kPidsDefaultPanels : layout;
+
+        // Small counts are exact. Larger ones move in steps, so a busy stop does not rebake
+        // every nearby board whenever one more passenger arrives.
+        public static int WaitingStep(int passengers) =>
+            passengers < 10 ? passengers : passengers < 100 ? passengers / 5 * 5 : passengers / 10 * 10;
+
         public static int PanelSlots(BoardSize size, string layout)
         {
             return PanelSlots(size,ParsePanels(layout),layout);
@@ -976,12 +990,54 @@ namespace DynamicBoard.Core
         }
 
         public static string SafePanelLayout(string value) => ParsePanels(value)==null ? "" : value;
+        private static readonly char[] s_InvalidFileNameChars = System.IO.Path.GetInvalidFileNameChars();
         public static string SafeAd(string value)
         {
             if (string.IsNullOrWhiteSpace(value) || !value.EndsWith(".png",StringComparison.OrdinalIgnoreCase)
-                || value.IndexOfAny(System.IO.Path.GetInvalidFileNameChars())>=0 ||
+                || value.IndexOfAny(s_InvalidFileNameChars)>=0 ||
                 System.Text.Encoding.UTF8.GetByteCount(value)>125) return "";
+            // Explicit: GetInvalidFileNameChars is platform dependent.
+            foreach (char c in value)
+                if (char.IsControl(c) || "\\/:*?\"<>|".IndexOf(c) >= 0) return "";
             return value;
+        }
+
+        // Background names come from saves and presets too: leaf PNG names only.
+        public static string SafeBackgroundName(string value) => SafeAd(value);
+
+        public static byte ClampByte(int raw, int max) => (byte)(raw < 0 ? 0 : raw > max ? max : raw);
+        public static float FiniteOr(float value, float fallback) =>
+            float.IsNaN(value) || float.IsInfinity(value) ? fallback : value;
+
+        // The board texture is at most 1024x512, so keep only a box-filtered copy of large images.
+        // Colour is alpha weighted so transparent pixels do not bleed; remainder edge pixels are dropped.
+        public static Color32[] DownscaleBackground(Color32[] pixels, ref int width, ref int height)
+        {
+            int k = Math.Min(width, height) / 1024;
+            if (k < 2) return pixels;
+            int outW = width / k, outH = height / k;
+            long n = k * k;
+            var result = new Color32[outW * outH];
+            for (int y = 0; y < outH; y++)
+            for (int x = 0; x < outW; x++)
+            {
+                long r = 0, g = 0, b = 0, a = 0;
+                for (int dy = 0; dy < k; dy++)
+                {
+                    int row = (y * k + dy) * width + x * k;
+                    for (int dx = 0; dx < k; dx++)
+                    {
+                        Color32 p = pixels[row + dx];
+                        r += p.r * p.a; g += p.g * p.a; b += p.b * p.a; a += p.a;
+                    }
+                }
+                if (a != 0)
+                    result[y * outW + x] = new Color32((byte)((r + a / 2) / a), (byte)((g + a / 2) / a),
+                        (byte)((b + a / 2) / a), (byte)((a + n / 2) / n));
+            }
+            width = outW;
+            height = outH;
+            return result;
         }
 
         public static string NormalizePoster(string text)
@@ -2655,6 +2711,7 @@ namespace DynamicBoard.Core
             public bool IsDirty;
             public bool HasCache;
             public float NextRefreshTime;
+            public float RangeSq; // this board's own logic range; 0 uses the caller's range
         }
 
         public static float ScreenRangeMeters(float modelDistance, int screenDistance)
@@ -2665,6 +2722,82 @@ namespace DynamicBoard.Core
         internal static SignDetail GetSignDetail(float distanceSq, float modelSq, float screenSq)
             => distanceSq > modelSq ? SignDetail.Hidden :
                 distanceSq > screenSq ? SignDetail.Model : SignDetail.Content;
+
+        /// <summary>
+        /// Draw ranges by board size, built once per frame from the two distance settings, which are the
+        /// values for a Medium sign. Street fingerposts ignore Size and always use the Medium ranges.
+        /// </summary>
+        internal readonly struct SignRanges
+        {
+            private readonly float m_ModelMediumSq, m_ModelLargeSq, m_ModelTotemSq, m_ModelXlSq, m_ModelXxlSq;
+            private readonly float m_ContentSmallSq, m_ContentMediumSq, m_ContentLargeSq, m_ContentTotemSq,
+                m_ContentXlSq, m_ContentXxlSq;
+            /// <summary>Nothing is drawn beyond this: skip the sign before reading any component.</summary>
+            public readonly float MaxModelSq;
+            public readonly float MaxContentSq;
+            /// <summary>Every info board inside this needs logic, whatever its size.</summary>
+            public readonly float MinLogicSq;
+            public readonly float MaxLogicSq;
+
+            public SignRanges(float modelDistance, int screenDistance)
+            {
+                float screen = screenDistance >= 200 ? 200f : 150f;
+                float large = modelDistance * 1.25f, totem = modelDistance * 1.2f,
+                    xl = modelDistance * 3f, xxl = modelDistance * 6f;
+                m_ModelMediumSq = modelDistance * modelDistance;
+                m_ModelLargeSq = large * large;
+                m_ModelTotemSq = totem * totem;
+                m_ModelXlSq = xl * xl;
+                m_ModelXxlSq = xxl * xxl;
+                // Content never reaches beyond the same sign's model.
+                m_ContentSmallSq = Square(Math.Min(screen * .8f, modelDistance));
+                m_ContentMediumSq = Square(Math.Min(screen, modelDistance));
+                m_ContentLargeSq = Square(Math.Min(screen * 1.3f, large));
+                m_ContentTotemSq = Square(Math.Min(screen * 1.2f, totem));
+                m_ContentXlSq = Square(Math.Min(screen * 2.7f, xl));
+                m_ContentXxlSq = Square(Math.Min(screen * 5.3f, xxl));
+                MaxModelSq = m_ModelXxlSq;
+                MaxContentSq = m_ContentXxlSq;
+                MinLogicSq = LogicSq(m_ContentSmallSq);
+                MaxLogicSq = LogicSq(m_ContentXxlSq);
+            }
+
+            private static float Square(float value) => value * value;
+            private static float LogicSq(float contentSq) => Square(GetActiveLogicRangeMeters((float)Math.Sqrt(contentSq)));
+
+            public float ModelSq(SignMode mode, BoardSize size)
+            {
+                if (mode == SignMode.StreetFingerpost) return m_ModelMediumSq;
+                switch (size)
+                {
+                    case BoardSize.Large: return m_ModelLargeSq;
+                    case BoardSize.Totem: return m_ModelTotemSq;
+                    case BoardSize.XL: return m_ModelXlSq;
+                    case BoardSize.XXL: return m_ModelXxlSq;
+                    default: return m_ModelMediumSq;
+                }
+            }
+
+            public float ContentSq(SignMode mode, BoardSize size)
+            {
+                if (mode == SignMode.StreetFingerpost) return m_ContentMediumSq;
+                switch (size)
+                {
+                    case BoardSize.Small: return m_ContentSmallSq;
+                    case BoardSize.Large: return m_ContentLargeSq;
+                    case BoardSize.Totem: return m_ContentTotemSq;
+                    case BoardSize.XL: return m_ContentXlSq;
+                    case BoardSize.XXL: return m_ContentXxlSq;
+                    default: return m_ContentMediumSq;
+                }
+            }
+
+            /// <summary>Data refresh range: the board's content range plus the pre-warm buffer.</summary>
+            public float LogicRangeSq(SignMode mode, BoardSize size) => LogicSq(ContentSq(mode, size));
+
+            public SignDetail Detail(float distanceSq, in SignMode mode, BoardSize size) =>
+                GetSignDetail(distanceSq, ModelSq(mode, size), ContentSq(mode, size));
+        }
 
         public const float kLogicRangeBufferMeters = 60f;
         public const int kMaxTrackedOccupancyStopsPerBoard = 16;
@@ -2730,7 +2863,7 @@ namespace DynamicBoard.Core
         /// - Priority 0 (immediate): Dirty signs (edits/moves/spawns) and due/cold Selected sign regardless of distance.
         /// - Priority 1 (budgeted, nearest first): In-range signs missing cache (cold load or newly approached from far away).
         /// - Priority 2 (budgeted, most overdue then nearest): In-range signs whose NextRefreshTime has elapsed.
-        /// - Out-of-range signs (DistanceSq > activeRangeSq) incur zero periodic work.
+        /// - Out-of-range signs (DistanceSq > their RangeSq, else activeRangeSq) incur zero periodic work.
         /// </summary>
         public static void SelectSignsForFrameRefresh(
             IReadOnlyList<SignScheduleCandidate> candidates,
@@ -2767,7 +2900,7 @@ namespace DynamicBoard.Core
                     continue;
                 }
 
-                if (c.DistanceSq > activeRangeSq)
+                if (c.DistanceSq > (c.RangeSq > 0f ? c.RangeSq : activeRangeSq))
                     continue;
 
                 if (!c.HasCache)
@@ -3733,6 +3866,7 @@ namespace DynamicBoard.Core
                     h = h * 31 + (int)StreetSignGlobalVisualKey.PackRgba(r.LineColor);
                     h = h * 31 + (r.OriginDestination != null ? StringComparer.Ordinal.GetHashCode(r.OriginDestination) : 0);
                     h = h * 31 + (r.Passed != null ? StringComparer.Ordinal.GetHashCode(r.Passed) : 0);
+                    h = h * 31 + (r.Origin != null ? StringComparer.Ordinal.GetHashCode(r.Origin) : 0);
                     h = h * 31 + (r.Upcoming != null ? StringComparer.Ordinal.GetHashCode(r.Upcoming) : 0);
                     h = h * 31 + r.LegStart;
                     h = h * 31 + (int)r.Status;
@@ -3788,6 +3922,7 @@ namespace DynamicBoard.Core
                     !string.Equals(ra.LineNumber ?? string.Empty, rb.LineNumber ?? string.Empty, StringComparison.Ordinal) ||
                     !string.Equals(ra.OriginDestination ?? string.Empty, rb.OriginDestination ?? string.Empty, StringComparison.Ordinal) ||
                     !string.Equals(ra.Passed ?? string.Empty, rb.Passed ?? string.Empty, StringComparison.Ordinal) ||
+                    !string.Equals(ra.Origin ?? string.Empty, rb.Origin ?? string.Empty, StringComparison.Ordinal) ||
                     !string.Equals(ra.Upcoming ?? string.Empty, rb.Upcoming ?? string.Empty, StringComparison.Ordinal) ||
                     ra.PortraitDest != rb.PortraitDest ||
                     ra.PortraitNext != rb.PortraitNext ||

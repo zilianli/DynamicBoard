@@ -1,7 +1,7 @@
-import {tr,statusLabel} from "bindings";
+import {tr,trf,statusLabel,dataLabel} from "bindings";
 import React, {useState} from "react";
 import {SelectedSignDto, dbActions, TransitRowDto} from "bindings";
-import {boardLayoutSize, DockPreview, previewFrame, isPortraitQueue, isWideBoard, PortraitQueue, previewRows, rowPaint} from "./DockPreview";
+import {boardLayoutSize, DockPreview, previewFrame, isPortraitQueue, isWideBoard, PortraitQueue, previewRows, rowPaint, isNational, NationalRow} from "./DockPreview";
 import s from "./DynamicBoardPanel.module.scss";
 
 type Box = number[];
@@ -225,12 +225,12 @@ export function BoardModules({sign,edit,files,onRoute,image,layout}:{layout?:Ret
               <span className={s.moduleHeaderMain}>{title}</span>
               {subtitle && <span className={s.moduleHeaderSub}>{subtitle}</span>}
             </div>:i!==1?<div className={s.moduleSingleLine}>{label[i]}</div>:
-              !info?.rows.length?snapshot?null:<div className={s.clip}>{info?.emptyPrompt || tr("暂无线路","No services")}</div>:
+              !info?.rows.length?snapshot?null:<div className={s.clip}>{info?.emptyPrompt ? dataLabel(info.emptyPrompt) : tr("暂无线路","No services")}</div>:
               previewRows(sign,capacity).map((row,j,visible)=>{
                 const {color,backgroundColor,secondary,light}=rowPaint(sign,row,j,visible.length);
-                return <button className={s.moduleLine} key={j} style={{opacity:snapshot?0:1,color,backgroundColor,fontSize:platform?"17rem":"11rem"}}
+                return <button className={s.moduleLine} key={j} style={{opacity:snapshot?0:1,color,backgroundColor:isNational(sign.layoutPreset)?undefined:backgroundColor,fontSize:platform?"17rem":"11rem"}}
                 onClick={()=>{if(!edit)onRoute(row);}}>
-                {portrait ? <PortraitQueue row={row} secondary={secondary} compact/> : platform ? <div className={s.modulePlatform}>
+                {isNational(sign.layoutPreset) ? <NationalRow sign={sign} row={row} slot={j} single={platform}/> : portrait ? <PortraitQueue row={row} secondary={secondary} compact/> : platform ? <div className={s.modulePlatform}>
                   <div className={s.modulePlatformTop}>
                     <span className={s.modulePlatformCode} style={{borderLeftColor:row.color}}>{row.line}</span>
                     <span className={s.modulePlatformStatus}>{statusLabel(row.status)}</span>
@@ -290,7 +290,7 @@ export function BoardModules({sign,edit,files,onRoute,image,layout}:{layout?:Ret
       })}
     </div>}
     {draft && edit && <>
-        <div className={s.note}>{ok?(auto?(sign.stationProfile||tr("待识别","Detecting"))+" · ":"")+(platform?tr("单班大字","Single service"):tr("最多","Up to ")+capacity+tr("行"," rows "))+tr("· 拖动分区或按下方按钮微调，每格 5%","· Drag or adjust in 5% steps"):tr("分区重叠，请移开或缩小后应用","Move or shrink overlapping panels.")}</div>
+        <div className={s.note}>{ok?(auto?(sign.stationProfile||tr("待识别","Detecting"))+" · ":"")+(platform?tr("单班大字","Single service"):trf("最多{0}行","Up to {0} rows",capacity))+" "+tr("· 拖动分区或按下方按钮微调，每格 5%","· Drag or adjust in 5% steps"):tr("分区重叠，请移开或缩小后应用","Move or shrink overlapping panels.")}</div>
         <div className={s.btnGroup}>{names().map((name,i)=>chip(name,id===i,()=>select(i)))}</div>
         <div className={s.stepGroup}>
           {selected.length>0 && [tr("横","X"),tr("纵","Y"),tr("宽","W"),tr("高","H")].map((name,k)=><div key={name} className={s.moduleStep}>
@@ -301,7 +301,7 @@ export function BoardModules({sign,edit,files,onRoute,image,layout}:{layout?:Ret
         </div>
         {id===3 && selected.length>0 && <>
           <div className={s.note}>{tr("把 PNG 放入 Backgrounds，在「自定义资源」刷新。应用后预览广告，轮播跳过空位。","Add PNGs to Backgrounds and refresh Assets. Apply to preview. Empty slots are skipped.")}</div>
-          <div className={s.note}>{tr(`停留 ${[8,5,12][sign.pageSpeed||0]} 秒 · 轮播页调速 · 底图与广告共用，立即生效`,`Interval ${[8,5,12][sign.pageSpeed||0]} s · Change speed in Pages. Fit applies to backgrounds and ads.`)}</div>
+          <div className={s.note}>{trf("停留 {0} 秒 · 轮播页调速 · 底图与广告共用，立即生效","Interval {0} s · Change speed in Pages. Fit applies to backgrounds and ads.",[8,5,12][sign.pageSpeed||0])}</div>
           <div className={s.btnGroup}>{[tr("裁切铺满","Cover"),tr("拉伸填充","Stretch"),tr("完整显示","Fit")].map((name,i)=>chip(name,(sign.pngFitMode||0)===i,()=>dbActions.setPngFitMode(i)))}</div>
           <div className={s.btnGroup}>{ads.map((a,i)=>chip((i+1)+" · "+(a||tr("空","Empty")),i===slot,()=>setSlot(i)))}</div>
           <div className={s.btnGroup}>

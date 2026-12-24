@@ -94,6 +94,10 @@ namespace DynamicBoard.Components
                     ArmPattern = BackgroundPattern.None;
                 }
 
+                if (DirectionMode > ArmDirectionMode.TurnRight) DirectionMode = ArmDirectionMode.AutoRoadParallel;
+                UseCustomStyle = Core.SignLogicHelpers.ClampByte(UseCustomStyle, 1);
+                ArmPattern = (BackgroundPattern)Core.SignLogicHelpers.ClampByte((int)ArmPattern, (int)BackgroundPattern.DotMatrix);
+
                 CachedDistanceMeters = 0f;
                 CachedWorldYawRadians = 0f;
                 IsValid = 0;

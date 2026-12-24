@@ -129,6 +129,12 @@ namespace DynamicBoard.Tests
             Run("QA56: Bounded PNG background cache (identity/size/fit/bg key, bit-exact LUT overlay, byte cap & refresh clear)", TestQa56PngBackgroundCache);
             Run("QA59: Steady-state scratch reuse in TransitInfo/StreetSign logic & fingerpost face clearance audit", TestQa59SteadyStateAllocationsAndArmDepth);
             Run("QA82: distance tiers, old settings and return to detail", TestScreenDistance);
+            Run("Range: size and mode distance tiers", RangeTests.Ranges);
+            Run("Range: scheduler honours each board's own range", RangeTests.Scheduler);
+            Run("Fonts: Hangul, Cyrillic, Polish and Kana fallbacks", RangeTests.Fonts);
+            Run("Editor text: every call has ten translations", UiTextTests.Table);
+            Run("PIDS: board text in twelve languages, packed flags and waiting steps", PidsTests.Text);
+            Run("PIDS: four national designs at every size, row count and language", PidsTests.Faces);
             Run("QA81: waypoint identity and batch invalidation", TestWaypointBatch);
             Run("QA78: Bounded exact-length borrow/return marquee band scratch pool (isolated from canvas pool, exception-safe, pixel-exact)", TestQa78BandScratchPool);
             Run("QA85: Per-frame bake texture-workload budget (caps multi-arm street signs, max 3 signs, atomic dual-face, dirty flag & zero starvation)", TestQa85BakeTextureBudgetAndNoStarvation);
@@ -146,6 +152,11 @@ namespace DynamicBoard.Tests
             Run("Typography settings, font sources and visual keys", TestTypographySettings);
             Run("Typography and wide route rendering", TestBakeType);
             Run("Clock: mixed saves, defaults, presets and incremental pixels", TestBoardClock);
+            Run("Audit: unsafe PNG background names rejected, Chinese names kept", TestAuditBackgroundNames);
+            Run("Audit: large PNG background downscale", TestAuditDownscale);
+            Run("Audit: out-of-range saved values normalised, valid values unchanged", TestAuditNormalisation);
+            Run("Audit: preset overwrite is atomic", TestAuditAtomicOverwrite);
+            Run("Audit: loading guard, distance-first stop scans and route override pruning", TestAuditSystemContracts);
             Run("Alternating row colors: mixed saves, presets, cache keys", TestRowColorPersistence);
             Run("Alternating row colors: list, cards, queue, portrait and modules", TestRowColorPixels);
             Run("DB-13: street target limit and straight-line labels", () => {
@@ -162,8 +173,13 @@ namespace DynamicBoard.Tests
             return s_Failed == 0 ? 0 : 1;
         }
 
+        // DB_TEST_SHARD=i/n runs every n-th test, so independent processes can split the suite.
+        private static readonly int[] s_Shard = (Environment.GetEnvironmentVariable("DB_TEST_SHARD") ?? "0/1").Split('/').Select(int.Parse).ToArray();
+        private static int s_TestIndex;
+
         private static void Run(string name, Action test)
         {
+            if (s_TestIndex++ % s_Shard[1] != s_Shard[0]) return;
             try
             {
                 test();
@@ -750,6 +766,8 @@ namespace DynamicBoard.Tests
                 var modules=presets.Presets.Where(p=>p.Style.PanelLayout.Length>0).ToList();
                 var automatic=modules.Where(p=>p.Style.PanelLayout.ToString().StartsWith("A:")).ToList();
                 modules=modules.Except(automatic).ToList();
+                // PidsTests covers the national faces. Here their zones exercise the ordinary module compositor.
+                foreach (var p in modules.Concat(automatic)) { var plainStyle=p.Style; plainStyle.LayoutPreset=InfoBoardLayoutPreset.DynamicQueue; plainStyle.AlternateRows=0; p.Style=plainStyle; }
                 Assert(modules.Count==8 && automatic.Count==4,"regional profiles");
                 var services=new List<TransitLineDisplayRow>();
                 Assert(DynamicTextureBaker.StationProfile(BoardSize.Small,null).label=="","unbound");
@@ -1681,7 +1699,7 @@ namespace DynamicBoard.Tests
 
             string allTsx = string.Join("\n", lines);
             Assert(allTsx.Contains("styles.noticeGrid"), "Announcement quick buttons must use structured noticeGrid layout");
-            Assert(allTsx.Contains("沿路 ${t.distance}") && allTsx.Contains("直线 ${t.straightDistance"),
+            Assert(allTsx.Contains("沿路 {0} · 直线 {1}") && allTsx.Contains("直线 {0}"),
                 "Street target list must explicitly label road-topology vs straight-line distance");
             Assert(allTsx.Contains("formatElevationMeters(previewElevation)") && allTsx.Contains("formatElevationMeters(selected.elevationOffset)"),
                 "Both placement preview and Size/Position tab must display live 2-decimal elevation offset");
@@ -4814,7 +4832,7 @@ namespace DynamicBoard.Tests
                    resolveBlock.Contains("m_NameSystem.TryGetCustomName(entity, out string custom)") &&
                    resolveBlock.Contains("m_NameSystem.GetRenderedLabelName(entity)") &&
                    resolveBlock.Contains("cacheable = false;") &&
-                   resolveBlock.Contains("return $\"站点 #{entity.Index}\";"),
+                   resolveBlock.Contains("return UiText.F(\"站点 #{0}\", \"Stop #{0}\", entity.Index);"),
                 "ResolveEntityName / ResolveEntityNameUncached must keep custom->rendered->fallback logic and skip caching exception fallbacks");
         }
 

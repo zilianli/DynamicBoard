@@ -60,7 +60,7 @@ namespace DynamicBoard.Components
 
         public byte TextScale; // percent, 0 preserves legacy layout (100%)
         public byte TextAlign; // auto, left, center, right
-        public byte TextFlags; // bit 0 bold, bit 1 italic
+        public byte TextFlags; // bit 0 bold, bit 1 italic, bits 2..5 BoardLanguage (0 follows the game)
 
         // v8. An unset swatch (alpha zero) follows the current board background.
 
@@ -98,7 +98,7 @@ namespace DynamicBoard.Components
         {
             TextScale = (byte)(scale == 0 ? 0 : Mathf.Clamp(scale, 70, 150));
             TextAlign = (byte)Mathf.Clamp(align, 0, 3);
-            TextFlags = (byte)(flags & 3);
+            TextFlags = Core.BoardText.NormalizeFlags(flags);
         }
 
         public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
@@ -178,7 +178,7 @@ namespace DynamicBoard.Components
                 PngFitMode = (PngFitMode)fitMode;
 
                 reader.Read(out string pngName);
-                BackgroundPngName = new FixedString128Bytes(pngName ?? string.Empty);
+                BackgroundPngName = new FixedString128Bytes(Core.SignLogicHelpers.SafeBackgroundName(pngName));
 
                 reader.Read(out BackgroundOverlayAlpha);
                 reader.Read(out BackgroundColor);
@@ -311,6 +311,17 @@ namespace DynamicBoard.Components
             }
             ClockOptions = 0; ClockColor = default;
             if (version >= 9) { reader.Read(out int rawClock); SetClock(rawClock); reader.Read(out ClockColor); }
+
+            // Out-of-range values from damaged saves; valid values are unchanged.
+            BackgroundMode = (BackgroundMode)Core.SignLogicHelpers.ClampByte((int)BackgroundMode, (int)BackgroundMode.PngImage);
+            PngFitMode = (PngFitMode)Core.SignLogicHelpers.ClampByte((int)PngFitMode, (int)PngFitMode.Contain);
+            FrameFinish = (FrameFinish)Core.SignLogicHelpers.ClampByte((int)FrameFinish, (int)FrameFinish.Glossy);
+            Pattern = (BackgroundPattern)Core.SignLogicHelpers.ClampByte((int)Pattern, (int)BackgroundPattern.DotMatrix);
+            LayoutPreset = (InfoBoardLayoutPreset)Core.SignLogicHelpers.ClampByte((int)LayoutPreset, (int)InfoBoardLayoutPreset.PidsItaly);
+            FixedRowCount = Core.SignLogicHelpers.ClampByte(FixedRowCount, 4);
+            EnableScrollZone = Core.SignLogicHelpers.ClampByte(EnableScrollZone, 1);
+            BackgroundOverlayAlpha = Core.SignLogicHelpers.FiniteOr(BackgroundOverlayAlpha, 0.25f);
+            EmissiveIntensity = Core.SignLogicHelpers.FiniteOr(EmissiveIntensity, 0.45f);
         }
 
         public static SignStyleData CreateStreetMinimalistDefault()

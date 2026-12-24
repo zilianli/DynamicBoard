@@ -9,9 +9,18 @@
 	<LongDescription>
 **无需 Write Everywhere（WE）。** 动态标牌为《都市：天际线 II》添加指路街牌和实时交通信息牌，支持公交、有轨电车、地铁和火车。
 
+**1.1 新增**
+
+- 全新车站资讯牌：国铁、德国、法国、意大利四套设计，各有门厅、站台和自动版式（见第一张图）。在「模板」中选用，原有标牌保持原样。
+- 界面和牌面支持 12 种语言，每块牌可单独选择语言。
+- 字号更大更易读。线路图本站到下一站为实线，其余虚线，并显示始发站。
+- 放置后直接出现三轴箭头和旋转弧线，近距离和水平视角都清晰；放置时不再有建筑高亮干扰。
+- 渲染距离随标牌尺寸调整，XL / XXL 远处也能看到。面板可开关标牌投影。
+- 用到新模板的存档不要用旧版模组打开后再保存。
+
 **第一次使用**
 
-1. 在当前播放集启用模组，重启游戏并进入城市。点击 DB。如果安装了 Mod Button Manager，先展开九宫格。左侧面板的 EN / 中文 可以切换编辑器语言。
+1. 在当前播放集启用模组，重启游戏并进入城市。点击 DB。如果安装了 Mod Button Manager，先展开九宫格。左侧面板的语言菜单可选 12 种语言，默认跟随游戏。
 2. 做指路牌时，选「街牌」，选好指路臂外形后左键放置。点击「添加目的地」，在 1 公里内点选建筑，右键结束。每块街牌最多可指向 6 个目的地。
 3. 做车站牌时，选「信息牌」，先选竖版、贴墙、立式或吊装。横牌可选 S 至 XXL，XL 宽 10 米，XXL 宽 25 米。放好后打开「站点 → 手动选择 → 地图点选车站 / 站台」，选择站点后右键结束。也可以选「附近自动」。
 4. 修改已有标牌时，选「编辑」，点击蓝色标记或牌面。用「移动」重新吸附，用「微调」拖动三轴箭头和旋转环，确认后点「固定」。
@@ -26,9 +35,18 @@
 
 **Write Everywhere (WE) is not required.** Build direction signs and live passenger boards for buses, trams, metro and trains in Cities: Skylines II.
 
+**New in 1.1**
+
+- New station displays in Chinese, German, French and Italian styles, each with Hall, Platform and Auto layouts (first image). Pick them from the presets; existing signs keep their look.
+- Editor and sign faces in 12 languages, selectable per sign.
+- Larger type. The route strip is solid from this stop to the next, dashed elsewhere, and shows the origin.
+- Axis arrows and a rotation arc appear right after placing and stay clear up close and at eye level. Building highlights no longer get in the way.
+- Visible range scales with sign size. Sign shadows can be switched on or off in the panel.
+- Do not re-save a city that uses the new presets with an older mod version.
+
 **Getting started**
 
-1. Enable the mod in your active playset, restart the game and open a city. Click DB. If you use Mod Button Manager, expand its grid first. Select EN on the left to switch the editor language.
+1. Enable the mod in your active playset, restart the game and open a city. Click DB. If you use Mod Button Manager, expand its grid first. The language menu on the left offers 12 languages and follows the game by default.
 2. Choose Street, pick an arm shape and click to place it. Select Add targets and click up to six buildings within 1 km. Right-click to finish.
 3. Choose Board and pick Tall, Wall, Stand or Hang. Landscape boards offer S through XXL. XL is 10 m wide and XXL is 25 m wide. After placement, open Stops → Manual → Pick stations or stops. Select the stops and right-click to finish, or choose Nearby for automatic binding.
 4. To change an existing sign, choose Edit and click a blue marker or the sign itself. Use Move to snap to a new surface, then Adjust to drag the axes or rotation handle. Click Lock to finish.
@@ -45,6 +63,7 @@
 	</LongDescription>
 	<Thumbnail Value="Properties/Thumbnail.jpg" />
 	<!--Screenshot, can be set multiple times-->
+	<Screenshot Value="Properties/styles-1.1.jpg" />
 	<Screenshot Value="Properties/station.png" />
 	<Screenshot Value="Properties/layout.png" />
 	<Screenshot Value="Properties/palette.png" />
@@ -56,7 +75,7 @@
 	<!--Link to the forum post where the mod can be discussed-->
 	<ForumLink Value="" />
 	<!--Version of the mod-->
-	<ModVersion Value="1.0.2" />
+	<ModVersion Value="1.1.0" />
 	<!--Recommended version of the base game to use the mod-->
 	<GameVersion Value="1.7.*" />
 	<!--Dependency for the mod, can be set multiple times-->
@@ -64,7 +83,7 @@
 	<!--Required DLC, can be set multiple times. Supported values are "Landmark Buildings", "San Fransisco Set", "Beach Properties", "Urban Promenades", "Modern Architecture"-->
 	<RequiredDLC Value="" />
 	<!--Change log for new version. Single line or multi line. Supports minimal markdown subset-->
-	<ChangeLog Value="Station clock with game time and month, English editor, frame preview, global Apply, Undo and Save preset, alternating row colors, XL and XXL boards, three-axis positioning, rotation and underground placement down to −50 m. 新增游戏时钟和年月、英文编辑器、边框预览、全局应用与撤销、保存模板、交替行色、XL 和 XXL、三轴微调和旋转，支持地下放置至 −50 米。" />
+	<ChangeLog Value="1.1: new station display designs (CN, DE, FR, IT) with hall and platform layouts, 12 languages, larger type, route strip with origin, axis handles on placement, size-based view distance, sign shadow switch, and safety fixes for shared saves and presets. 1.1：新增国铁、德、法、意车站资讯牌，12 种语言，更大字号，线路图显示始发站，放置即可三轴调整，按尺寸区分显示距离，投影开关，并修复共享存档和模板的安全问题。" />
 	<!--<ChangeLog>
 	</ChangeLog>-->
 	<!--External link, can be set multiple times. supported types are "discord", "github", "youtube", "twitch", "twitter", "x", "paypal", "patreon", "buymeacoffee", "kofi", "crowdin", "gitlab", "gofundme", "bluesky"-->

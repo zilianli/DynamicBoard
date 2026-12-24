@@ -54,6 +54,7 @@ namespace DynamicBoard.Systems
         private NameSystem m_NameSystem;
         private CameraUpdateSystem m_CameraUpdateSystem;
 
+        private BoardLanguage m_CachedLanguage;
         private readonly Dictionary<Entity, List<ResolvedFingerpostArm>> m_ResolvedCache
             = new Dictionary<Entity, List<ResolvedFingerpostArm>>();
         private readonly Dictionary<Entity, int> m_ContentHashes = new Dictionary<Entity, int>();
@@ -157,6 +158,14 @@ namespace DynamicBoard.Systems
                 return;
 
             float now = UnityEngine.Time.unscaledTime;
+
+            // Cached arm labels are localized: refresh them all after a panel language change.
+            if (m_CachedLanguage != UiText.Effective)
+            {
+                m_CachedLanguage = UiText.Effective;
+                m_NextRefreshTime.Clear();
+                m_NextScheduleCheck = 0f;
+            }
 
             if (now >= m_NextCachePruneTime)
             {
@@ -329,7 +338,7 @@ namespace DynamicBoard.Systems
             error = null;
             if (!EntityManager.Exists(signEntity) || !EntityManager.HasBuffer<StreetSignTarget>(signEntity))
             {
-                error = "未选中有效的街牌实体";
+                error = UiText.T("未选中有效的街牌实体", "No valid street sign selected");
                 return false;
             }
 
@@ -337,7 +346,7 @@ namespace DynamicBoard.Systems
                 EntityManager.HasComponent<Deleted>(buildingEntity) ||
                 !EntityManager.HasComponent<Game.Objects.Transform>(buildingEntity))
             {
-                error = "目标建筑无效";
+                error = UiText.T("目标建筑无效", "Invalid target building");
                 return false;
             }
 
@@ -346,14 +355,14 @@ namespace DynamicBoard.Systems
             float dist = math.distance(signTransform.m_Position.xz, targetTransform.m_Position.xz);
             if (!SignLogicHelpers.IsStreetTargetInRange(dist))
             {
-                error = $"目标直线距离 {SignLogicHelpers.FormatDistance(dist, streetLimit: true)} 超出最大 1km 限制";
+                error = UiText.F("目标直线距离 {0} 超出最大 1km 限制", "Target is {0} away, over the 1 km maximum", SignLogicHelpers.FormatDistance(dist, streetLimit: true));
                 return false;
             }
 
             var buffer = EntityManager.GetBuffer<StreetSignTarget>(signEntity);
             if (buffer.Length >= StreetSignTarget.kMaxTargets)
             {
-                error = $"单根街牌最多支持 {StreetSignTarget.kMaxTargets} 个目标建筑";
+                error = UiText.F("单根街牌最多支持 {0} 个目标建筑", "A street sign supports at most {0} target buildings", StreetSignTarget.kMaxTargets);
                 return false;
             }
 
@@ -361,7 +370,7 @@ namespace DynamicBoard.Systems
             {
                 if (buffer[i].TargetEntity == buildingEntity)
                 {
-                    error = "该建筑已在当前街牌列表中";
+                    error = UiText.T("该建筑已在当前街牌列表中", "This building is already on the sign");
                     return false;
                 }
             }
@@ -599,7 +608,7 @@ namespace DynamicBoard.Systems
                     : ResolveBuildingDisplayName(entry.TargetEntity);
 
                 string straightDistText = SignLogicHelpers.FormatDistance(straightDist, streetLimit: true);
-                string distText = !inRange ? $"超距({straightDistText})"
+                string distText = !inRange ? UiText.F("超距({0})", "Too far ({0})", straightDistText)
                     : isRoadDist ? FormatDistance(displayDist) : straightDistText;
 
                 list.Add(new ResolvedFingerpostArm
@@ -873,13 +882,13 @@ namespace DynamicBoard.Systems
         {
             switch (mode)
             {
-                case ArmDirectionMode.AutoRoadParallel:   return "拓扑";
-                case ArmDirectionMode.AutoRoadOrthogonal: return "四向";
-                case ArmDirectionMode.RoadForward:        return "前向";
-                case ArmDirectionMode.RoadBackward:       return "后向";
-                case ArmDirectionMode.TurnLeft:           return "左转";
-                case ArmDirectionMode.TurnRight:          return "右转";
-                default:                                  return "拓扑";
+                case ArmDirectionMode.AutoRoadParallel:   return UiText.T("拓扑", "Route");
+                case ArmDirectionMode.AutoRoadOrthogonal: return UiText.T("四向", "4-way");
+                case ArmDirectionMode.RoadForward:        return UiText.T("前向", "Ahead");
+                case ArmDirectionMode.RoadBackward:       return UiText.T("后向", "Back");
+                case ArmDirectionMode.TurnLeft:           return UiText.T("左转", "Turn left");
+                case ArmDirectionMode.TurnRight:          return UiText.T("右转", "Turn right");
+                default:                                  return UiText.T("拓扑", "Route");
             }
         }
 
@@ -911,7 +920,7 @@ namespace DynamicBoard.Systems
             {
             }
 
-            return $"建筑 #{entity.Index}";
+            return UiText.F("建筑 #{0}", "Building #{0}", entity.Index);
         }
 
         public static string FormatDistance(float meters)

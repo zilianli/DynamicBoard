@@ -49,6 +49,9 @@ namespace DynamicBoard.Systems
         private ValueBinding<string> m_AvailablePresetsJsonBinding;
         private ValueBinding<string> m_SelectedSignJsonBinding;
 
+        private ValueBinding<int> m_UiLanguageBinding;
+        private ValueBinding<int> m_SignLightingBinding;
+        private ValueBinding<int> m_UiLanguageSettingBinding;
         private float m_NextUiSyncTime;
         private bool m_LastPushedToolActive;
 
@@ -64,10 +67,11 @@ namespace DynamicBoard.Systems
 
             m_Tool.OnStateChanged += PushImmediateUiState;
 
-            var locale = Game.SceneFlow.GameManager.instance.localizationManager.activeLocaleId ?? "zh";
-            var language = new ValueBinding<bool>(kGroup, "englishUI", !locale.StartsWith("zh", System.StringComparison.OrdinalIgnoreCase));
-            AddBinding(language);
-            AddBinding(new TriggerBinding<bool>(kGroup, "setEnglish", value => language.Update(value)));
+            AddBinding(m_UiLanguageBinding = new ValueBinding<int>(kGroup, "uiLanguage", (int)UiText.Effective));
+            AddBinding(m_UiLanguageSettingBinding = new ValueBinding<int>(kGroup, "uiLanguageSetting", (int)UiText.Language));
+            AddBinding(new TriggerBinding<int>(kGroup, "setUiLanguage", SetUiLanguage));
+            AddBinding(m_SignLightingBinding = new ValueBinding<int>(kGroup, "signLighting", Mod.InstanceSetting?.SignLighting ?? 0));
+            AddBinding(new TriggerBinding<int>(kGroup, "setSignLighting", SetSignLighting));
             AddBinding(new TriggerBinding<int, bool>(kGroup,"finishChanges",FinishChanges));
             AddBinding(m_IsToolActiveBinding = new ValueBinding<bool>(kGroup, "isToolActive", false));
             AddBinding(m_ActiveModeBinding = new ValueBinding<int>(kGroup, "activeMode", 0));
@@ -178,12 +182,12 @@ namespace DynamicBoard.Systems
                 SignStyleData styleToSave = GetActiveOrSelectedStyle();
                 if (m_RenderSystem.PresetManager.SavePreset(name, styleToSave, out string savedName, out string err))
                 {
-                    m_Tool.SetStatusHint($"已保存新预设「{savedName}」");
+                    m_Tool.SetStatusHint(UiText.F("已保存新预设「{0}」", "Saved new preset \"{0}\"", savedName));
                     PushAssetLists();
                 }
                 else
                 {
-                    m_Tool.SetStatusHint(err ?? "保存预设失败");
+                    m_Tool.SetStatusHint(err ?? UiText.T("保存预设失败", "Could not save preset"));
                 }
                 PushImmediateUiState();
             }));
@@ -192,12 +196,12 @@ namespace DynamicBoard.Systems
                 SignStyleData styleToSave = GetActiveOrSelectedStyle();
                 if (m_RenderSystem.PresetManager.OverwritePreset(name, styleToSave, out string err))
                 {
-                    m_Tool.SetStatusHint($"已覆盖预设「{name}」");
+                    m_Tool.SetStatusHint(UiText.F("已覆盖预设「{0}」", "Overwrote preset \"{0}\"", name));
                     PushAssetLists();
                 }
                 else
                 {
-                    m_Tool.SetStatusHint(err ?? "覆盖预设失败");
+                    m_Tool.SetStatusHint(err ?? UiText.T("覆盖预设失败", "Could not overwrite preset"));
                 }
                 PushImmediateUiState();
             }));
@@ -211,12 +215,12 @@ namespace DynamicBoard.Systems
                 if (m_Tool.ActiveMode == DynamicBoardToolMode.PlaceStreetFingerpost)
                 {
                     m_RenderSystem.PresetManager.LastUsedStreetStyle = preset;
-                    m_Tool.SetStatusHint($"已为新街牌应用预设「{name}」（不影响已有标牌）");
+                    m_Tool.SetStatusHint(UiText.F("已为新街牌应用预设「{0}」（不影响已有标牌）", "Preset \"{0}\" set for new street signs (existing signs unchanged)", name));
                 }
                 else if (m_Tool.ActiveMode == DynamicBoardToolMode.PlaceInfoBoard)
                 {
                     m_RenderSystem.PresetManager.LastUsedInfoBoardStyle = preset;
-                    m_Tool.SetStatusHint($"已为新信息板应用预设「{name}」（不影响已有标牌）");
+                    m_Tool.SetStatusHint(UiText.F("已为新信息板应用预设「{0}」（不影响已有标牌）", "Preset \"{0}\" set for new info boards (existing signs unchanged)", name));
                 }
                 else
                 {
@@ -224,7 +228,7 @@ namespace DynamicBoard.Systems
                     if (e != Entity.Null && EntityManager.Exists(e) && EntityManager.HasComponent<SignStyleData>(e))
                     {
                         ModifySelectedStyle(_ => preset);
-                        m_Tool.SetStatusHint($"已将预设「{name}」应用至当前选中标牌");
+                        m_Tool.SetStatusHint(UiText.F("已将预设「{0}」应用至当前选中标牌", "Applied preset \"{0}\" to the selected sign", name));
                     }
                 }
                 PushImmediateUiState();
@@ -232,7 +236,7 @@ namespace DynamicBoard.Systems
             AddBinding(new TriggerBinding<string>(kGroup, "deleteStylePreset", name =>
             {
                 if (m_RenderSystem.PresetManager.DeletePreset(name))
-                    m_Tool.SetStatusHint($"已删除预设「{name}」");
+                    m_Tool.SetStatusHint(UiText.F("已删除预设「{0}」", "Deleted preset \"{0}\"", name));
                 PushAssetLists();
                 PushImmediateUiState();
             }));
@@ -261,7 +265,13 @@ namespace DynamicBoard.Systems
             })));
             AddBinding(new TriggerBinding<int, int, int>(kGroup, "setTypography", (scale, align, flags) => ModifySelectedStyle(s =>
             {
-                s.SetTypography(scale, align, flags);
+                // The UI only owns the two style bits; the board language bits stay as they are.
+                s.SetTypography(scale, align, BoardText.PackFlags(flags, s.TextFlags >> BoardText.LanguageShift));
+                return s;
+            })));
+            AddBinding(new TriggerBinding<int>(kGroup, "setBoardLanguage", language => ModifySelectedStyle(s =>
+            {
+                s.TextFlags = BoardText.PackFlags(s.TextFlags, language);
                 return s;
             })));
             AddBinding(new TriggerBinding<int>(kGroup, "setClock", raw => ModifySelectedStyle(s =>
@@ -376,7 +386,9 @@ namespace DynamicBoard.Systems
             })));
             AddBinding(new TriggerBinding<int>(kGroup, "setLayoutPreset", layout => ModifySelectedStyle(s =>
             {
-                s.LayoutPreset = (InfoBoardLayoutPreset)Mathf.Clamp(layout, 0, (int)InfoBoardLayoutPreset.DynamicQueue);
+                s.LayoutPreset = (InfoBoardLayoutPreset)Mathf.Clamp(layout, 0, (int)InfoBoardLayoutPreset.PidsItaly);
+                if (SignLogicHelpers.IsPids(s.LayoutPreset) && s.PanelLayout.Length == 0)
+                    s.PanelLayout = new FixedString64Bytes(SignLogicHelpers.kPidsDefaultPanels);
                 return s;
             })));
             AddBinding(new TriggerBinding<string>(kGroup, "setHeaderBgColor", hex => ModifySelectedStyle(s =>
@@ -431,7 +443,7 @@ namespace DynamicBoard.Systems
             })));
             AddBinding(new TriggerBinding<string>(kGroup, "setBackgroundPng", png => ModifySelectedStyle(s =>
             {
-                string clean = SignLogicHelpers.TruncateUtf8Bytes(png ?? string.Empty, 125);
+                string clean = SignLogicHelpers.SafeBackgroundName(png);
                 s.BackgroundPngName = new FixedString128Bytes(clean);
                 s.BackgroundMode = string.IsNullOrWhiteSpace(clean) ? BackgroundMode.SolidColor : BackgroundMode.PngImage;
                 return s;
@@ -680,6 +692,34 @@ namespace DynamicBoard.Systems
             PushImmediateUiState();
         }
 
+        private void SetSignLighting(int value)
+        {
+            var setting = Mod.InstanceSetting;
+            if (setting == null) return;
+            setting.SignLighting = value;
+            setting.ApplyAndSave();
+            m_SignLightingBinding.Update(setting.SignLighting);
+        }
+
+        private void SetUiLanguage(int value)
+        {
+            if (value < 0 || value > BoardText.LanguageCount) value = 0;
+            var setting = Mod.InstanceSetting;
+            if (setting != null)
+            {
+                setting.PanelLanguage = value;
+                setting.ApplyAndSave();
+            }
+            UiText.Language = (BoardLanguage)value;
+            m_UiLanguageSettingBinding.Update(value);
+            m_UiLanguageBinding.Update((int)UiText.Effective);
+            m_Tool.ResetStatusHint();
+            if (m_Tool.SelectedSign != Entity.Null && EntityManager.Exists(m_Tool.SelectedSign) &&
+                EntityManager.HasComponent<InfoBoardBinding>(m_Tool.SelectedSign))
+                m_TransitSystem.ForceRefreshBoard(m_Tool.SelectedSign, refreshCandidatesNow: true);
+            PushImmediateUiState();
+        }
+
         protected override void OnDestroy()
         {
             if (m_Tool != null)
@@ -701,6 +741,8 @@ namespace DynamicBoard.Systems
             if (active != m_LastPushedToolActive || now >= m_NextUiSyncTime)
             {
                 m_NextUiSyncTime = now + 0.35f;
+                // Follows the game language while the panel setting is Auto.
+                m_UiLanguageBinding.Update((int)UiText.Effective);
                 PushImmediateUiState();
             }
         }
@@ -893,7 +935,7 @@ namespace DynamicBoard.Systems
             }
 
             var profile=DynamicTextureBaker.StationProfile(data.Size,boardState?.Rows);
-            string panel=style.PanelLayout.ToString();
+            string panel=SignLogicHelpers.EffectivePanelLayout(style.LayoutPreset, style.PanelLayout.ToString());
             bool autoSingle=panel.StartsWith("A:",StringComparison.Ordinal) && profile.single;
             int slots=autoSingle ? 1 : SignLogicHelpers.PanelSlots(data.Size,panel);
             RowPlanResult rowPlan = DynamicTextureBaker.PlanVisibleRows(
@@ -935,7 +977,7 @@ namespace DynamicBoard.Systems
             sb.Append($"\"pattern\":{(int)style.Pattern},");
             sb.Append($"\"scrollPattern\":{(int)style.ScrollPattern},");
             sb.Append($"\"streetLayout\":{style.StreetLayout},");
-            sb.Append($"\"textScale\":{style.EffectiveTextScale},\"textAlign\":{style.TextAlign},\"textFlags\":{style.TextFlags},");
+            sb.Append($"\"textScale\":{style.EffectiveTextScale},\"textAlign\":{style.TextAlign},\"textFlags\":{style.TextFlags & BoardText.StyleFlagsMask},\"boardLanguage\":{BoardText.PackFlags(0, style.TextFlags >> BoardText.LanguageShift) >> BoardText.LanguageShift},");
             sb.Append($"\"overflowMode\":{style.OverflowMode},");
             sb.Append($"\"playbackMode\":{style.PlaybackMode},");
             sb.Append($"\"pageSpeed\":{style.PageSpeed},");
@@ -1000,7 +1042,7 @@ namespace DynamicBoard.Systems
                 sb.Append($"\"hasBoundStop\":{(boardState != null && boardState.HasBoundStop ? "true" : "false")},");
                 sb.Append($"\"isAutoMode\":{(binding.DisplayAllStops != 0 ? "true" : "false")},");
                 sb.Append($"\"stationName\":\"{EscapeJson(boardState?.StationName ?? string.Empty)}\",");
-                sb.Append($"\"emptyPrompt\":\"{EscapeJson(boardState?.EmptyPrompt ?? string.Empty)}\",");
+                sb.Append($"\"emptyPrompt\":\"{EscapeJson(BoardText.Get(boardState?.EmptyPrompt ?? string.Empty, UiText.Effective))}\",");
                 sb.Append($"\"customStationName\":\"{EscapeJson(binding.CustomStationName.ToString())}\",");
                 sb.Append($"\"transportMask\":{(int)binding.TransportMask},");
                 sb.Append($"\"stopCount\":{(boardState?.CandidateStops.Count ?? 0)},");

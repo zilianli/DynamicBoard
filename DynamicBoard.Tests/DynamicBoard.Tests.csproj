@@ -25,7 +25,12 @@
     <Compile Include="..\DynamicBoard\Components\SignEnums.cs" Link="Prod\SignEnums.cs" />
     <Compile Include="..\DynamicBoard\Components\DynamicSignData.cs" Link="Prod\DynamicSignData.cs" />
     <Compile Include="..\DynamicBoard\Components\SignStyleData.cs" Link="Prod\SignStyleData.cs" />
+    <Compile Include="..\DynamicBoard\Components\InfoBoardBinding.cs" Link="Prod\InfoBoardBinding.cs" />
+    <Compile Include="..\DynamicBoard\Components\StreetSignTarget.cs" Link="Prod\StreetSignTarget.cs" />
     <Compile Include="..\DynamicBoard\Core\SignLogicHelpers.cs" Link="Prod\SignLogicHelpers.cs" />
+    <Compile Include="..\DynamicBoard\Core\BoardText.cs" Link="Prod\BoardText.cs" />
+    <Compile Include="..\DynamicBoard\Core\UiText.cs" Link="Prod\UiText.cs" />
+    <Compile Include="..\DynamicBoard\Core\UiTextTable.cs" Link="Prod\UiTextTable.cs" />
     <Compile Include="..\DynamicBoard\Rendering\ModDataPaths.cs" Link="Prod\ModDataPaths.cs" />
     <Compile Include="..\DynamicBoard\Rendering\SignPresetManager.cs" Link="Prod\SignPresetManager.cs" />
     <Compile Include="..\DynamicBoard\Rendering\FontAssetManager.cs" Link="Prod\FontAssetManager.cs" />
@@ -55,6 +60,7 @@
       <HintPath>$(CSII_MANAGEDPATH)\Unity.Mathematics.dll</HintPath>
     </Reference>
     <Compile Include="..\DynamicBoard\Rendering\DynamicTextureBaker.cs" Link="Prod\DynamicTextureBaker.cs" />
+    <Compile Include="..\DynamicBoard\Rendering\DynamicTextureBaker.Pids.cs" Link="Prod\DynamicTextureBaker.Pids.cs" />
     <Compile Include="..\DynamicBoard\Rendering\PngBackgroundManager.cs" Link="Prod\PngBackgroundManager.cs" />
     <Reference Include="UnityEngine.ImageConversionModule">
       <HintPath>$(CSII_MANAGEDPATH)\UnityEngine.ImageConversionModule.dll</HintPath>

@@ -6,11 +6,35 @@
 
 **No Write Everywhere (WE) required.** Add street signs and live passenger information to Cities: Skylines II. Point visitors toward a landmark, put the next stop above a platform or show buses, trams, trains and metro services on one concourse board.
 
-**Windows x64 · 1.0.2 · Tested on 1.7.0f1**
+**Windows x64 · 1.1.0 · Tested on 1.7.0f1**
 
-[Paradox Mods 订阅 / Subscribe](https://mods.paradoxplaza.com/mods/172836/Windows) · [手动安装 / Download ZIP](https://github.com/zilianli/DynamicBoard/releases/download/v1.0.2/DynamicBoard-1.0.2.zip) · [English guide](#english) · [反馈 / Issues](https://github.com/zilianli/DynamicBoard/issues)
+[Paradox Mods 订阅 / Subscribe](https://mods.paradoxplaza.com/mods/172836/Windows) · [手动安装 / Download ZIP](https://github.com/zilianli/DynamicBoard/releases/download/v1.1.0/DynamicBoard-1.1.0.zip) · [English guide](#english) · [反馈 / Issues](https://github.com/zilianli/DynamicBoard/issues)
 
 <br clear="right" />
+
+## 1.1 新版车站资讯牌 · New station displays
+
+![国铁、德国、法国、意大利四套牌面的门厅与站台版式 · Hall and platform layouts](DynamicBoard/Properties/styles-1.1.jpg)
+
+牌面示例由模组的绘制代码用示例数据生成。Faces rendered by the mod with sample data.
+
+**1.1 新增**
+
+- 全新车站资讯牌：国铁、德国、法国、意大利四套设计，各有门厅、站台和自动版式（见第一张图）。在「模板」中选用，原有标牌保持原样。
+- 界面和牌面支持 12 种语言，每块牌可单独选择语言。
+- 字号更大更易读。线路图本站到下一站为实线，其余虚线，并显示始发站。
+- 放置后直接出现三轴箭头和旋转弧线，近距离和水平视角都清晰；放置时不再有建筑高亮干扰。
+- 渲染距离随标牌尺寸调整，XL / XXL 远处也能看到。面板可开关标牌投影。
+- 用到新模板的存档不要用旧版模组打开后再保存。
+
+**New in 1.1**
+
+- New station displays in Chinese, German, French and Italian styles, each with Hall, Platform and Auto layouts (first image). Pick them from the presets; existing signs keep their look.
+- Editor and sign faces in 12 languages, selectable per sign.
+- Larger type. The route strip is solid from this stop to the next, dashed elsewhere, and shows the origin.
+- Axis arrows and a rotation arc appear right after placing and stay clear up close and at eye level. Building highlights no longer get in the way.
+- Visible range scales with sign size. Sign shadows can be switched on or off in the panel.
+- Do not re-save a city that uses the new presets with an older mod version.
 
 ## 中文使用指南
 
@@ -24,7 +48,7 @@
 
 **第一次使用**
 
-1. 在当前播放集启用模组，重启游戏并进入城市。点击 DB。如果安装了 Mod Button Manager，先展开九宫格。左侧面板的 EN / 中文 可以切换编辑器语言。
+1. 在当前播放集启用模组，重启游戏并进入城市。点击 DB。如果安装了 Mod Button Manager，先展开九宫格。左侧面板的语言菜单可选 12 种语言，默认跟随游戏。
 2. 做指路牌时，选「街牌」，选好指路臂外形后左键放置。点击「添加目的地」，在 1 公里内点选建筑，右键结束。每块街牌最多可指向 6 个目的地。
 3. 做车站牌时，选「信息牌」，先选竖版、贴墙、立式或吊装。横牌可选 S 至 XXL，XL 宽 10 米，XXL 宽 25 米。放好后打开「站点 → 手动选择 → 地图点选车站 / 站台」，选择站点后右键结束。也可以选「附近自动」。
 4. 修改已有标牌时，选「编辑」，点击蓝色标记或牌面。用「移动」重新吸附，用「微调」拖动三轴箭头和旋转环，确认后点「固定」。
@@ -45,7 +69,7 @@
 
 **Getting started**
 
-1. Enable the mod in your active playset, restart the game and open a city. Click DB. If you use Mod Button Manager, expand its grid first. Select EN on the left to switch the editor language.
+1. Enable the mod in your active playset, restart the game and open a city. Click DB. If you use Mod Button Manager, expand its grid first. The language menu on the left offers 12 languages and follows the game by default.
 2. Choose Street, pick an arm shape and click to place it. Select Add targets and click up to six buildings within 1 km. Right-click to finish.
 3. Choose Board and pick Tall, Wall, Stand or Hang. Landscape boards offer S through XXL. XL is 10 m wide and XXL is 25 m wide. After placement, open Stops → Manual → Pick stations or stops. Select the stops and right-click to finish, or choose Nearby for automatic binding.
 4. To change an existing sign, choose Edit and click a blue marker or the sign itself. Use Move to snap to a new surface, then Adjust to drag the axes or rotation handle. Click Lock to finish.
@@ -60,7 +84,7 @@
 
 ## 游戏实拍 · In-game screenshots
 
-界面可切换中英文，示例中的站名和线路来自中文存档。The editor language can be changed independently. Station and line names come from the city.
+界面支持 12 种语言，示例中的站名和线路来自中文存档。The editor language can be changed independently. Station and line names come from the city.
 
 ### 绑定站点与加载资源 · Stops and local assets
 
@@ -79,6 +103,21 @@
 
 ## 使用提示 · Notes
 
+**车站资讯牌**　「模板」中有国铁、德国、法国、意大利四套设计，各有门厅、站台和自动三种版式。门厅列出多条线路，站台突出下一班、前后站和换乘线路，自动按绑定的站点选择。牌面只使用游戏内可用的信息：线路、方向、前后站、运行状态、候车人数和城市时间。候车人数从 10 人起按 5 人、从 100 人起按 10 人取整。原有标牌保持原样，换用模板后才会改变。用到新模板的存档不要用旧版模组打开后再保存。
+
+**Station displays.** Presets include Chinese, German, French and Italian designs, each with Hall, Platform and Auto layouts. Hall lists several services. Platform highlights the next service, neighbouring stops and transfers. Auto picks one from the bound stops. Faces only show what the game knows: line, direction, neighbouring stops, vehicle state, passengers waiting and city time. Waiting counts are rounded to 5 from 10 passengers and to 10 from 100. Existing signs keep their look until you apply a preset. Do not re-save a city that uses these designs with an older mod version.
+
+**牌面语言**　每块标牌可单独选择文字语言，也可跟随游戏。支持简体中文、繁体中文、英、德、法、意、西、葡、日、韩、波兰和俄语。站名、线路名和自己输入的文字不翻译。
+
+**Board language.** Each sign can use its own language or follow the game: Simplified and Traditional Chinese, English, German, French, Italian, Spanish, Portuguese, Japanese, Korean, Polish and Russian. Stop names, line names and your own text are not translated.
+
+**显示距离 · Visible range**　两项距离设置以 M 为基准，其他尺寸按倍率变化。下表为默认设置（模型 240 米，内容 150 米）。Both distance settings refer to size M. Defaults:
+
+| | S | M | L | 竖牌 Tall | XL | XXL |
+| --- | --- | --- | --- | --- | --- | --- |
+| 文字 Content (m) | 120 | 150 | 195 | 180 | 405 | 795 |
+| 模型 Model (m) | 240 | 240 | 300 | 288 | 720 | 1440 |
+
 **超大信息牌（1.0.2）**　放置或编辑时可选 XL（10 × 5 米）和 XXL（25 × 12.5 米）。尺寸按显示区计算，外框另计。两档均按 L 等比放大，支持贴墙、立式和吊装，沿用 L 的六行上限与 1024 × 512 贴图。
 
 **Extra-large boards (1.0.2)**　Choose XL (10 × 5 m) or XXL (25 × 12.5 m) when placing or editing a board. Dimensions exclude the frame. Both sizes scale the entire L model for wall, freestanding and suspended mounts, retaining the six-row limit and 1024 × 512 texture.
@@ -87,9 +126,19 @@
 
 **1.0.2**　When placing or moving a wall sign, enable underground view (地下视图), reset the offset (归零) and point at the wall. Height is relative to the snapped surface, from −50 to +25 metres. Use the 5 m buttons for large changes and Page Up / Page Down for 20 cm steps. Hold Shift for 5 cm steps. Where no underground surface is selectable, switch back to surface view and lower the sign manually.
 
-繁忙站点建议选多行牌，或按交通方式筛选。到站频繁时，其他方向可能延后显示。设置中的 150 米或 200 米控制牌面内容距离，超过后只保留牌体和底色。大字号会按可用空间缩放。
+繁忙站点建议选多行牌，或按交通方式筛选。到站频繁时，其他方向可能延后显示。设置中的 150 米或 200 米是 M 尺寸的牌面内容距离，超过后只保留牌体和底色。大字号会按可用空间缩放。
 
-Use multiple rows or filter services at busy stops. Frequent arrivals can delay other directions. Beyond the selected 150 or 200 metre content distance, only the model and base colours remain until the model limit. Large text fits within its assigned area.
+Use multiple rows or filter services at busy stops. Frequent arrivals can delay other directions. Beyond the content distance (150 or 200 metres for size M), only the model and base colours remain until the model limit. Large text fits within its assigned area.
+
+## 存档与卸载 · Saves and removal
+
+**存档**　标牌保存在城市存档内，请先备份。按游戏 1.7.0f1 的读档机制，移除模组后游戏会跳过无法识别的标牌数据，城市仍可载入；但在没有模组的状态下保存，标牌会永久丢失。使用过 1.0.2 时钟、交替行色、支架加长或 XL / XXL 尺寸的存档，不要用旧版模组打开后再保存，旧版读不了新数据。PNG、字体和模板放在 ModsData/DynamicBoard，不在存档里。
+
+**Saves.** Signs are stored inside the city save, so back it up first. According to the game's 1.7.0f1 loader, removing the mod skips the unknown sign data and the city still loads, but saving without the mod permanently drops the signs. Do not open and re-save with an older mod version any save that uses the 1.0.2 clock, alternating row colours, support extension or XL / XXL sizes, because older versions cannot read the new data. PNGs, fonts and presets live in ModsData/DynamicBoard and are not in the save.
+
+**性能**　「附近自动」会反复扫描站点，大城市建议手动选择站点；必要时调低显示距离。
+
+**Performance.** Nearby auto binding scans stops repeatedly. In big cities prefer manual stop selection, and lower the render or content distance if needed.
 
 ## Build
 

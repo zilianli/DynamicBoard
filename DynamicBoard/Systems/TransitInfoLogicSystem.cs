@@ -114,6 +114,13 @@ namespace DynamicBoard.Systems
             "火车站", "火车/公交站", "火车/电车站", "火车/电车/公交站",
             "火车/地铁站", "火车/地铁/公交站", "火车/地铁/电车站", "火车/地铁/电车/公交站"
         };
+        private static readonly string[] s_StationKindLabelsEn =
+        {
+            "Transit station", "Bus station", "Tram station", "Tram / bus station",
+            "Metro station", "Metro / bus station", "Metro / tram station", "Metro / tram / bus station",
+            "Train station", "Train / bus station", "Train / tram station", "Train / tram / bus station",
+            "Train / metro station", "Train / metro / bus station", "Train / metro / tram station", "Train / metro / tram / bus station"
+        };
 
         private Entity m_SelectedBoardEntity = Entity.Null;
         private float m_NextHistoryPruneTime;
@@ -218,6 +225,9 @@ namespace DynamicBoard.Systems
 
         protected override void OnUpdate()
         {
+            if (Game.SceneFlow.GameManager.instance?.isGameLoading == true)
+                return;
+
             float now = UnityEngine.Time.unscaledTime;
 
             if (now >= m_NextHistoryPruneTime)
@@ -233,8 +243,10 @@ namespace DynamicBoard.Systems
             bool hasCam = cam != null;
             float3 camPos = hasCam ? (float3)cam.transform.position : float3.zero;
             float renderDist = Mod.InstanceSetting != null ? Mod.InstanceSetting.RenderDistance : 240f;
-            float activeRange = SignLogicHelpers.GetActiveLogicRangeMeters(SignLogicHelpers.ScreenRangeMeters(renderDist, Mod.InstanceSetting?.ScreenDistance ?? 150));
-            float activeRangeSq = activeRange * activeRange;
+            int screenDist = Mod.InstanceSetting?.ScreenDistance ?? 150;
+            // Medium-board range; boards of other sizes carry their own range into the scheduler.
+            float activeRange = SignLogicHelpers.GetActiveLogicRangeMeters(SignLogicHelpers.ScreenRangeMeters(renderDist, screenDist));
+            var ranges = new SignLogicHelpers.SignRanges(renderDist, screenDist);
 
             bool anyDirty = !m_DirtyInfoBoardQuery.IsEmptyIgnoreFilter;
             m_ScheduleScratch.Clear();
@@ -254,8 +266,20 @@ namespace DynamicBoard.Systems
                     bool isSelected = boardEntity == m_SelectedBoardEntity;
                     bool isDirty = anyDirty && EntityManager.HasComponent<SignLogicDirtyTag>(boardEntity);
 
-                    if (!isSelected && !isDirty && distSq > activeRangeSq)
-                        continue;
+                    float rangeSq = 0f;
+                    if (!isSelected && !isDirty)
+                    {
+                        if (distSq > ranges.MaxLogicSq)
+                            continue;
+                        // Only boards past the smallest range need their size read.
+                        if (distSq > ranges.MinLogicSq)
+                        {
+                            var size = EntityManager.GetComponentData<DynamicSignData>(boardEntity).Size;
+                            rangeSq = ranges.LogicRangeSq(SignMode.TransitInfoBoard, size);
+                            if (distSq > rangeSq)
+                                continue;
+                        }
+                    }
 
                     bool hasCache = m_BoardCache.TryGetValue(boardEntity, out ResolvedInfoBoardState cachedState);
                     float nextTime = m_NextRefreshTime.TryGetValue(boardEntity, out float t) ? t : 0f;
@@ -280,7 +304,8 @@ namespace DynamicBoard.Systems
                         IsSelected = isSelected,
                         IsDirty = isDirty,
                         HasCache = hasCache,
-                        NextRefreshTime = effectiveNextTime
+                        NextRefreshTime = effectiveNextTime,
+                        RangeSq = rangeSq
                     });
                 }
 
@@ -745,13 +770,13 @@ namespace DynamicBoard.Systems
             error = null;
             if (!IsAliveEntity(boardEntity) || !EntityManager.HasBuffer<InfoBoardStopFilter>(boardEntity))
             {
-                error = "未选中有效的信息板";
+                error = UiText.T("未选中有效的信息板", "No valid info board selected");
                 return false;
             }
 
             if (!IsAliveEntity(targetEntity))
             {
-                error = "目标车站/站台无效";
+                error = UiText.T("目标车站/站台无效", "Invalid target station or platform");
                 return false;
             }
 
@@ -760,7 +785,7 @@ namespace DynamicBoard.Systems
             {
                 if (buf[i].StopEntity == targetEntity)
                 {
-                    error = "该车站/站台已绑定";
+                    error = UiText.T("该车站/站台已绑定", "This station or platform is already linked");
                     return false;
                 }
             }
@@ -829,13 +854,13 @@ namespace DynamicBoard.Systems
             error = null;
             if (!m_BoardCache.TryGetValue(boardEntity, out ResolvedInfoBoardState state))
             {
-                error = "候选站点列表尚未就绪";
+                error = UiText.T("候选站点列表尚未就绪", "The nearby stop list is not ready yet");
                 return false;
             }
 
             if (snapshotVersion > 0 && state.CandidateSnapshotVersion != snapshotVersion)
             {
-                error = "附近站点列表已更新，请重新点击绑定";
+                error = UiText.T("附近站点列表已更新，请重新点击绑定", "The nearby list changed. Click link again");
                 return false;
             }
 
@@ -848,7 +873,7 @@ namespace DynamicBoard.Systems
                 }
             }
 
-            error = "该候选站点已不在附近列表";
+            error = UiText.T("该候选站点已不在附近列表", "That stop is no longer in the nearby list");
             return false;
         }
 
@@ -936,16 +961,17 @@ namespace DynamicBoard.Systems
                 Entity nearestOwnerStation = Entity.Null;
 
                 using (var stops = m_TransportStopQuery.ToEntityArray(Allocator.Temp))
+                using (var stopTransforms = m_TransportStopQuery.ToComponentDataArray<Game.Objects.Transform>(Allocator.Temp))
                 {
                     for (int i = 0; i < stops.Length; i++)
                     {
-                        Entity stop = stops[i];
-                        if (!IsAliveEntity(stop) || !IsStopSupported(stop, mask))
+                        // Cheap distance rejection first; entity lookups only for stops in range.
+                        float dSq = math.distancesq(worldPos, stopTransforms[i].m_Position);
+                        if (dSq > radiusSq)
                             continue;
 
-                        float3 stopPos = EntityManager.GetComponentData<Game.Objects.Transform>(stop).m_Position;
-                        float dSq = math.distancesq(worldPos, stopPos);
-                        if (dSq > radiusSq)
+                        Entity stop = stops[i];
+                        if (!IsAliveEntity(stop) || !IsStopSupported(stop, mask))
                             continue;
 
                         if (!outStops.Contains(stop))
@@ -1013,6 +1039,17 @@ namespace DynamicBoard.Systems
             var boundSet = m_BoundSetScratch;
             boundSet.Clear();
             Entity primaryNameEntity = Entity.Null;
+
+            // Drop overrides of removed routes so they do not accumulate in saves.
+            if (EntityManager.HasBuffer<InfoBoardRouteOverride>(boardEntity))
+            {
+                var overrideBuf = EntityManager.GetBuffer<InfoBoardRouteOverride>(boardEntity);
+                for (int i = overrideBuf.Length - 1; i >= 0; i--)
+                {
+                    if (!IsAliveEntity(overrideBuf[i].RouteEntity))
+                        overrideBuf.RemoveAt(i);
+                }
+            }
 
             if (!state.IsAutoMode && EntityManager.HasBuffer<InfoBoardStopFilter>(boardEntity))
             {
@@ -1214,14 +1251,14 @@ namespace DynamicBoard.Systems
             if (!m_TransportStationQuery.IsEmptyIgnoreFilter)
             {
                 using (var stations = m_TransportStationQuery.ToEntityArray(Allocator.Temp))
+                using (var stationTransforms = m_TransportStationQuery.ToComponentDataArray<Game.Objects.Transform>(Allocator.Temp))
                 {
                     for (int i = 0; i < stations.Length; i++)
                     {
+                        float dSq = math.distancesq(boardPos.xz, stationTransforms[i].m_Position.xz);
+                        if (dSq > radiusSq) continue;
                         Entity st = stations[i];
                         if (!IsAliveEntity(st)) continue;
-                        float3 pos = EntityManager.GetComponentData<Game.Objects.Transform>(st).m_Position;
-                        float dSq = math.distancesq(boardPos.xz, pos.xz);
-                        if (dSq > radiusSq) continue;
 
                         var stStops = new List<Entity>();
                         CollectStationStopsRecursive(st, mask, stStops, 0);
@@ -1248,15 +1285,14 @@ namespace DynamicBoard.Systems
             if (!m_TransportStopQuery.IsEmptyIgnoreFilter)
             {
                 using (var stops = m_TransportStopQuery.ToEntityArray(Allocator.Temp))
+                using (var stopTransforms = m_TransportStopQuery.ToComponentDataArray<Game.Objects.Transform>(Allocator.Temp))
                 {
                     for (int i = 0; i < stops.Length; i++)
                     {
+                        float dSq = math.distancesq(boardPos.xz, stopTransforms[i].m_Position.xz);
+                        if (dSq > radiusSq) continue;
                         Entity stop = stops[i];
                         if (!IsAliveEntity(stop) || !IsStopSupported(stop, mask)) continue;
-
-                        float3 pos = EntityManager.GetComponentData<Game.Objects.Transform>(stop).m_Position;
-                        float dSq = math.distancesq(boardPos.xz, pos.xz);
-                        if (dSq > radiusSq) continue;
 
                         if (addedEntities.Add(stop))
                         {
@@ -1264,7 +1300,7 @@ namespace DynamicBoard.Systems
                             int rc = CountStopRoutes(stop, mask);
                             Entity ownerStation = ResolveStationRoot(stop);
                             string label = ownerStation != Entity.Null
-                                ? $"{ResolveEntityName(ownerStation)} · 站台#{stop.Index}"
+                                ? UiText.F("{0} · 站台#{1}", "{0} · Platform #{1}", ResolveEntityName(ownerStation), stop.Index)
                                 : ResolveEntityName(stop);
 
                             rawList.Add((d, new TransitTargetItemInfo
@@ -1314,12 +1350,13 @@ namespace DynamicBoard.Systems
             TransitVehicleStatus status = EvaluateRouteVehicleStatus(stopEntity, waypointEntity, routeEntity, transportType, now);
             var size = EntityManager.GetComponentData<DynamicSignData>(boardEntity).Size;
             bool wide = size == BoardSize.Medium || SignLogicHelpers.BoardLayoutSize(size) == BoardSize.Large;
-            bool portrait = size == BoardSize.Totem &&
-                EntityManager.HasComponent<SignStyleData>(boardEntity) &&
-                EntityManager.GetComponentData<SignStyleData>(boardEntity).LayoutPreset == InfoBoardLayoutPreset.DynamicQueue;
+            var preset = EntityManager.HasComponent<SignStyleData>(boardEntity)
+                ? EntityManager.GetComponentData<SignStyleData>(boardEntity).LayoutPreset : InfoBoardLayoutPreset.ClassicList;
+            bool pids = SignLogicHelpers.IsPids(preset);
+            bool portrait = size == BoardSize.Totem && preset == InfoBoardLayoutPreset.DynamicQueue;
             string originDest = ResolveOriginDestination(boardEntity, routeEntity, waypointEntity, transportType, lineNumber, status, portrait, wide, out bool hasCustomOverride, out var strip, out string nextStop);
             // Match the game's LinesSection: the route waypoint identifies the direction.
-            int waiting = portrait && EntityManager.HasComponent<WaitingPassengers>(waypointEntity)
+            int waiting = (portrait || pids) && EntityManager.HasComponent<WaitingPassengers>(waypointEntity)
                 ? EntityManager.GetComponentData<WaitingPassengers>(waypointEntity).m_Count : -1;
 
             return new TransitLineDisplayRow
@@ -1331,11 +1368,12 @@ namespace DynamicBoard.Systems
                 LineNumber = lineNumber,
                 LineColor = lineColor,
                 OriginDestination = originDest,
-                Passed = portrait ? null : strip.passed, Upcoming = portrait ? null : strip.upcoming, LegStart = strip.start,
-                PortraitDest = portrait ? SignLogicHelpers.PortraitDestination(originDest, hasCustomOverride) : null,
+                Passed = portrait ? null : strip.passed, Upcoming = portrait ? null : strip.upcoming, LegStart = strip.start, Origin = strip.origin,
+                PortraitDest = portrait || pids ? SignLogicHelpers.PortraitDestination(originDest, hasCustomOverride) : null,
                 PortraitNext = nextStop,
                 PortraitStatus = portrait ? SignLogicHelpers.PortraitState(status) : null,
-                PortraitWait = portrait ? SignLogicHelpers.PortraitWaiting(waiting) : null,
+                PortraitWait = portrait ? SignLogicHelpers.PortraitWaiting(waiting) :
+                    pids ? SignLogicHelpers.PortraitWaiting(SignLogicHelpers.WaitingStep(waiting)) : null,
                 Status = status,
                 StatusText = DynamicTextureBaker.GetDefaultStatusText(status)
             };
@@ -1347,13 +1385,14 @@ namespace DynamicBoard.Systems
             Entity currentWaypoint,
             TransportType transportType,
             string lineNumber,
-            TransitVehicleStatus status, bool portrait, bool wide, out bool hasCustomOverride, out (int start,string passed,string upcoming) strip, out string nextStop)
+            TransitVehicleStatus status, bool portrait, bool wide, out bool hasCustomOverride, out (int start,string passed,string upcoming,string origin) strip, out string nextStop)
         {
             nextStop = null;
             strip = default;
             var layout = EntityManager.HasComponent<SignStyleData>(boardEntity)
                 ? EntityManager.GetComponentData<SignStyleData>(boardEntity).LayoutPreset : InfoBoardLayoutPreset.ClassicList;
-            bool queue = layout == InfoBoardLayoutPreset.DynamicQueue;
+            bool queue = SignLogicHelpers.IsQueueLayout(layout);
+            bool pids = SignLogicHelpers.IsPids(layout);
             bool routeStrip = layout == InfoBoardLayoutPreset.RouteStrip;
             bool detailed = routeStrip || queue || wide;
             hasCustomOverride = false;
@@ -1461,11 +1500,13 @@ namespace DynamicBoard.Systems
                     int platform = (currentStopIdx-leg.start+n)%n;
                     if (!routeStrip)
                     {
-                        var adjacent = SignLogicHelpers.QueueStops(ids, stopNames, leg.start, leg.length, platform, status, portrait || wide);
-                        if (portrait || wide) nextStop = adjacent.upcoming;
+                        var adjacent = SignLogicHelpers.QueueStops(ids, stopNames, leg.start, leg.length, platform, status, portrait || wide || pids);
+                        if (portrait || wide || pids) nextStop = adjacent.upcoming;
                         // A permanent next-stop label must not expand an idle dynamic queue.
-                        bool expanded = queue && (status == TransitVehicleStatus.Arriving || status == TransitVehicleStatus.Boarding);
-                        strip = (leg.start, expanded ? adjacent.passed : "", expanded ? adjacent.upcoming : "");
+                        bool expanded = pids || queue && (status == TransitVehicleStatus.Arriving || status == TransitVehicleStatus.Boarding);
+                        int arrow = adjacent.title.IndexOf(" → ", StringComparison.Ordinal);
+                        strip = (leg.start, expanded ? adjacent.passed : "", expanded ? adjacent.upcoming : "",
+                            expanded && platform > 0 && arrow > 0 ? adjacent.title.Substring(0, arrow) : "");
                         return boardCustomOverride ?? adjacent.title;
                     }
                     int next = -1;
@@ -1491,7 +1532,7 @@ namespace DynamicBoard.Systems
                         }
                     }
                     var parts = SignLogicHelpers.RouteStrip(ids, stopNames, leg.start, leg.length, next < 0 ? platform : next);
-                    strip = (leg.start, parts.passed, parts.upcoming);
+                    strip = (leg.start, parts.passed, parts.upcoming, "");
                     return boardCustomOverride ?? parts.title;
                 }
             }
@@ -1787,11 +1828,11 @@ namespace DynamicBoard.Systems
 
         private string GetStopKindLabel(Entity stopEntity)
         {
-            if (EntityManager.HasComponent<Game.Routes.BusStop>(stopEntity)) return "公交";
-            if (EntityManager.HasComponent<Game.Routes.TramStop>(stopEntity)) return "电车";
-            if (EntityManager.HasComponent<Game.Routes.TrainStop>(stopEntity)) return "火车";
-            if (EntityManager.HasComponent<Game.Routes.SubwayStop>(stopEntity)) return "地铁";
-            return "站点";
+            if (EntityManager.HasComponent<Game.Routes.BusStop>(stopEntity)) return UiText.T("公交", "Bus");
+            if (EntityManager.HasComponent<Game.Routes.TramStop>(stopEntity)) return UiText.T("电车", "Tram");
+            if (EntityManager.HasComponent<Game.Routes.TrainStop>(stopEntity)) return UiText.T("火车", "Train");
+            if (EntityManager.HasComponent<Game.Routes.SubwayStop>(stopEntity)) return UiText.T("地铁", "Metro");
+            return UiText.T("站点", "Stop");
         }
 
         private string GetStationKindLabel(List<Entity> stops)
@@ -1804,7 +1845,7 @@ namespace DynamicBoard.Systems
                 if (EntityManager.HasComponent<Game.Routes.SubwayStop>(stops[i])) bits |= 4;
                 if (EntityManager.HasComponent<Game.Routes.TrainStop>(stops[i])) bits |= 8;
             }
-            return s_StationKindLabels[bits];
+            return UiText.T(s_StationKindLabels[bits], s_StationKindLabelsEn[bits]);
         }
 
         private int CountStopRoutes(Entity stopEntity, SupportedTransportMask mask)
@@ -2003,7 +2044,7 @@ namespace DynamicBoard.Systems
                 cacheable = false;
             }
 
-            return $"站点 #{entity.Index}";
+            return UiText.F("站点 #{0}", "Stop #{0}", entity.Index);
         }
 
         private static string GetTransportPrefix(TransportType type)
@@ -2065,6 +2106,7 @@ namespace DynamicBoard.Systems
                     h = h * 31 + (r.PortraitStatus?.GetHashCode() ?? 0);
                     h = h * 31 + (r.PortraitWait?.GetHashCode() ?? 0);
                     h = h * 31 + (r.Passed?.GetHashCode() ?? 0);
+                    h = h * 31 + (r.Origin?.GetHashCode() ?? 0);
                     h = h * 31 + (r.Upcoming?.GetHashCode() ?? 0);
                     h = h * 31 + (int)r.Status;
                     h = h * 31 + r.LineColor.r + (r.LineColor.g << 8) + (r.LineColor.b << 16);
