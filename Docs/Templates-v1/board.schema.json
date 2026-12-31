@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dynamic Boards · 信息牌模板 v1",
+  "description": "UTF-8，最大 64 KiB。字节数、网格边界和重叠、文件名、时钟位域由游戏导入器复核。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "name",
+    "style"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^(?!\\s)(?!.*\\s$)[^.\\\\/:*?\"<>|\\u0000-\\u001F]+$"
+    },
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "BackgroundColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "PrimaryTextColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "SecondaryTextColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "FrameColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "HeaderBgColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "HeaderTextColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "AccentColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "ScrollBgColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "ScrollTextColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "ClockColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "OddRowColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "EvenRowColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "AlternateRows": {
+          "type": "boolean"
+        },
+        "EnableScrollZone": {
+          "type": "boolean"
+        },
+        "ShowFrame": {
+          "type": "boolean"
+        },
+        "LayoutPreset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "TextAlign": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "TextFlags": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 51
+        },
+        "ClockOptions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 33554431
+        },
+        "BackgroundMode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "PngFitMode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "FrameFinish": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "Pattern": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "ScrollPattern": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "FixedRowCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "OverflowMode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "PlaybackMode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "PageSpeed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "PanelShape": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "StandStyle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "TextScale": {
+          "oneOf": [
+            {
+              "const": 0
+            },
+            {
+              "type": "integer",
+              "minimum": 70,
+              "maximum": 150
+            }
+          ]
+        },
+        "BackgroundOverlayAlpha": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.9,
+          "multipleOf": 0.01
+        },
+        "EmissiveIntensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "multipleOf": 0.01
+        },
+        "FontName": {
+          "type": "string",
+          "maxLength": 61,
+          "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+        },
+        "PanelLayout": {
+          "type": "string",
+          "maxLength": 60,
+          "pattern": "^(?:[PHA]:(?:-|[0-9]{1,2}(?:,[0-9]{1,2}){3});[0-9]{1,2}(?:,[0-9]{1,2}){3};(?:-|[0-9]{1,2}(?:,[0-9]{1,2}){3});(?:-|[0-9]{1,2}(?:,[0-9]{1,2}){3}))?$"
+        },
+        "HeaderSubtitle": {
+          "type": "string",
+          "maxLength": 61,
+          "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+        },
+        "ScrollNoticeText": {
+          "type": "string",
+          "maxLength": 125,
+          "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+        },
+        "Poster1": {
+          "type": "string",
+          "maxLength": 61,
+          "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+        },
+        "Poster2": {
+          "type": "string",
+          "maxLength": 61,
+          "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+        },
+        "Poster3": {
+          "type": "string",
+          "maxLength": 61,
+          "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+        },
+        "BackgroundPngName": {
+          "type": "string",
+          "maxLength": 125,
+          "pattern": "^(?:[^\\\\/:*?\"<>|\\u0000-\\u001F]+\\.[pP][nN][gG])?$"
+        },
+        "Ad1": {
+          "type": "string",
+          "maxLength": 125,
+          "pattern": "^(?:[^\\\\/:*?\"<>|\\u0000-\\u001F]+\\.[pP][nN][gG])?$"
+        },
+        "Ad2": {
+          "type": "string",
+          "maxLength": 125,
+          "pattern": "^(?:[^\\\\/:*?\"<>|\\u0000-\\u001F]+\\.[pP][nN][gG])?$"
+        },
+        "Ad3": {
+          "type": "string",
+          "maxLength": 125,
+          "pattern": "^(?:[^\\\\/:*?\"<>|\\u0000-\\u001F]+\\.[pP][nN][gG])?$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "BackgroundMode"
+            ],
+            "properties": {
+              "BackgroundMode": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "BackgroundPngName"
+            ],
+            "properties": {
+              "BackgroundPngName": {
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "PlaybackMode"
+            ],
+            "properties": {
+              "PlaybackMode": {
+                "const": 2
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "Poster1"
+                ],
+                "properties": {
+                  "Poster1": {
+                    "minLength": 1
+                  }
+                }
+              },
+              {
+                "required": [
+                  "Poster2"
+                ],
+                "properties": {
+                  "Poster2": {
+                    "minLength": 1
+                  }
+                }
+              },
+              {
+                "required": [
+                  "Poster3"
+                ],
+                "properties": {
+                  "Poster3": {
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -4,36 +4,7 @@ const fs = require("node:fs");
 const ts = require("typescript");
 const React = require("react");
 const {renderToStaticMarkup} = require("react-dom/server");
-const calls = [];
-const state = {isToolActive:true, activeMode:1, placementMount:1, placementSize:1};
-const modules = {
-  "react":React, "react/jsx-runtime":require("react/jsx-runtime"),
-  "cs2/api":{bindValue:(_,key,fallback)=>({key,fallback}),
-    useValue:({key,fallback})=>state[key]??fallback, trigger:(...args)=>calls.push(args)},
-  "./DynamicBoardPanel.module.scss":{}
-};
-function load(name) {
-  const source = fs.readFileSync(__dirname+"/../src/"+name,"utf8");
-  const js = ts.transpileModule(source,{fileName:name,compilerOptions:{
-    target:ts.ScriptTarget.ES2020, module:ts.ModuleKind.CommonJS,
-    esModuleInterop:true, jsx:ts.JsxEmit.ReactJSX}}).outputText;
-  const out = {};
-  new Function("exports","require",js)(out, key=>{
-    assert.ok(modules[key], key);
-    return modules[key];
-  });
-  return out;
-}
-const LANGS=["zhHant","de","fr","it","es","pt","ja","ko","pl","ru"];
-for(const name of LANGS)modules["./"+name]=load("lang/"+name+".ts");
-modules.lang=load("lang/index.ts");
-modules.bindings=load("bindings.ts");
-const picker=modules["./AppearancePicker"]=load("mods/AppearancePicker.tsx");
-modules["./DockPreview"]=load("mods/DockPreview.tsx");
-const palette=modules["./Palette"]=load("mods/Palette.tsx");
-modules["./BoardModules"]=load("mods/BoardModules.tsx");
-const {DynamicBoardPanel}=load("mods/DynamicBoardPanel.tsx");
-const render=(c,props)=>renderToStaticMarkup(React.createElement(c,props));
+const {calls,state,modules,load,LANGS,picker,palette,DynamicBoardPanel,render}=require("./panel-fixture.cjs");
 function buttons(node) {
   if(!React.isValidElement(node))return [];
   return node.type==="button"?[node]:React.Children.toArray(node.props.children).flatMap(buttons);
@@ -56,29 +27,27 @@ for(const mount of [0,1,2,3]){
       const a=toggle?{...appearance,showFrame:!showFrame}:{...appearance,[field]:index};
       assert.deepEqual(calls.pop(),["dynamicBoard","setAppearance",a.streetShape,a.panelShape,a.showFrame,a.standStyle]);
     });
-    Object.assign(state,{activeMode:street?1:2,placementMount:mount,appearanceJson:JSON.stringify(appearance)});
-    const panel = render(DynamicBoardPanel);
-    assert.ok(panel.includes(render(picker.AppearancePicker,props)));
-    const label=["指路臂","贴墙信息牌","立式信息牌","吊装信息牌"][mount];
-    assert.equal(panel.split(">"+label+"<").length-1,1);
-    assert.ok(panel.indexOf('role="heading"')>=0 && panel.indexOf('role="heading"')<panel.indexOf('role="group"'));
-    assert.equal(panel.includes("边框"),frame);
-    assert.equal((panel.match(/>信息牌</g)||[]).length,1);
-    assert.equal((panel.match(/>0\.00 m</g)||[]).length,1);
-    assert.doesNotMatch(panel,/微调高度/);
+    const sample=require("./demo.cjs")({kind:+!street,mount,step:3});
+    Object.assign(state,sample.values,{selectedSignJson:JSON.stringify({...sample.sign,...appearance})});
+    const panel=render(DynamicBoardPanel);
+    assert.ok(panel.includes(render(picker.AppearancePicker,{...props,separateBorder:true})));
+    assert.equal(panel.includes("data-border="),frame);
+    assert.match(panel,/data-page="presets"/);
+    assert.doesNotMatch(panel,/data-kind=/);
+    assert.equal((panel.match(/data-preset=/g)||[]).length,6);
+    assert.doesNotMatch(panel,/微调高度|管理站点|稍后添加|稍后绑定|应用修改/);
     count++;
   }
 }
-state.placementSize=3;
-state.activeMode=0;
-assert.equal(render(DynamicBoardPanel).split("选择标牌").length-1,1);
-assert.doesNotMatch(render(DynamicBoardPanel),/role="heading"|边框/);
-state.activeMode=2;
-state.placementMount=1;
+Object.assign(state,require("./demo.cjs")({step:2,existing:true}).values);
+assert.match(render(DynamicBoardPanel),/点一块已经放好的标牌/);
+assert.equal((render(DynamicBoardPanel).match(/data-kind=/g)||[]).length,0);
+assert.doesNotMatch(render(DynamicBoardPanel),/role="group"|边框/);
+Object.assign(state,require("./demo.cjs")({step:3,kind:1,size:3,mount:1}).values);
+
 state.appearanceJson="bad json";
 const html=render(DynamicBoardPanel);
 assert.match(html,/极简超薄/);
-assert.match(html,/立式信息牌/);
 assert.doesNotMatch(html,/圆角矩形/);
 const sign={bgColor:"#123456",mode:0,targets:[{armKey:"1:1/2:1",name:"市中心",distance:"350 m"}]};
 const streetHtml=render(palette.Palette,{sign});
@@ -120,44 +89,32 @@ buttons(dock.DockPreview({sign,onArm:i=>clicked=i}))[0].props.onClick();
 assert.equal(clicked,0);
 buttons(dock.Themes({items:[{name:"城际绿白"}]}))[0].props.onClick();
 assert.deepEqual(calls.pop(),["dynamicBoard","applyStylePreset","城际绿白"]);
-Object.assign(state,{activeMode:0,selectedSignJson:JSON.stringify(info)});
-const selectedHTML=render(DynamicBoardPanel);
-assert.match(selectedHTML,/管理站点/);
-assert.match(selectedHTML,/贴墙信息牌.*圆角矩形.*边框.*管理站点.*类别.*吊装.*尺寸.*XXL/);
-assert.doesNotMatch(selectedHTML,/双行分隔|添加目的地/);
-for(const [mount,name] of [[2,"立式信息牌"],[3,"吊装信息牌"]]){
-  state.selectedSignJson=JSON.stringify({...info,mount});
-  const edit=render(DynamicBoardPanel);
-  assert.equal(edit.split(">"+name+"<").length-1,1);
-  assert.equal(edit.includes("边框"),mount===3);
-  assert.equal(edit.includes("灯箱"),mount===2);
+for(const lang of Array.from({length:12},(_,i)=>i+1)){
+  for(const kind of [0,1])for(const step of [1,2,3,4]){
+    Object.assign(state,require("./demo.cjs")({kind,step,lang,full:true,editing:step===3}).values);
+    const markup=render(DynamicBoardPanel);
+    assert.equal((markup.match(/data-step=/g)||[]).length,4);
+    assert.equal((markup.match(/data-work=/g)||[]).length,Number(step>2));
+    if(step===3)assert.equal((markup.match(kind?/data-page="stops"/g:/data-arm=/g)||[]).length,kind?1:6);
+    assert(!markup.includes("data:image"));
+  }
+  const {tr}=modules.bindings;
+  for(const [mount,size] of [[0,1],[2,3],[2,1],[1,1],[3,1]]){
+    Object.assign(state,require("./demo.cjs")({kind:+!!mount,step:2,mount,size,lang}).values);
+    const bar=render(DynamicBoardPanel);
+    assert(!bar.includes("data-work=")&&!bar.includes("data-reset="));
+    assert.equal((bar.match(/data-toggles=/g)||[]).length,1);
+  }
 }
-state.selectedSignJson=JSON.stringify(sign);
-const armEdit=render(DynamicBoardPanel);
-assert.match(armEdit,/指路臂.*目的地.*添加目的地.*双行分隔/);
-assert.doesNotMatch(armEdit,/管理站点|XXL|边框|>线路</);
-state.selectedSignJson=JSON.stringify({...sign,targets:Array(6).fill(sign.targets[0])});
-assert.match(render(DynamicBoardPanel),/管理目的地/);
-assert.doesNotMatch(render(DynamicBoardPanel),/添加目的地/);
-state.selectedSignJson=JSON.stringify({...info,infoBoard:{rows:[],stopCount:0,stationName:"待绑定站点",hasBoundStop:false,emptyPrompt:"请选择车站或站台"}});
-assert.doesNotMatch(render(DynamicBoardPanel),/待绑定站点/);
-assert.match(render(DynamicBoardPanel),/请选择车站或站台/);
-state.selectedSignJson=JSON.stringify(info);
-assert.match(selectedHTML,/完成并继续放置/);
-assert.doesNotMatch(selectedHTML,/确认删除/);
-state.activeMode=4;
-assert.match(render(DynamicBoardPanel),/结束点选/);
-state.activeMode=5;
-assert.match(render(DynamicBoardPanel),/取消移动/);
-assert.match(render(DynamicBoardPanel),/贴墙信息牌/);
-assert.doesNotMatch(render(DynamicBoardPanel),/边框|管理站点/);
-state.activeMode=2;
-assert.doesNotMatch(render(DynamicBoardPanel),/管理站点|完成并继续放置/);
-state.isToolActive=false;
+console.log("96 live pages, 60 bar-only placement modes, full targets and existing-sign picker passed");
+modules.bindings.setLanguage(1);modules.bindings.bindSession();state.isToolActive=false;state.uiLanguage=1;
 assert.equal(render(DynamicBoardPanel),"");
-console.log("Dock modes, preview selection and preset routing passed");
-
-// Retain local state across clicks while keeping the game's binding transport mocked.
+calls.length=0;
+function inputs122(node){
+  if(!React.isValidElement(node))return [];
+  if(node.type==="input")return [node.props];
+  return React.Children.toArray(node.props.children).flatMap(inputs122);
+}
 const slots=[];
 let cursor=0;
 modules.react={...React,useEffect:()=>{},useMemo:fn=>fn(),useState:initial=>{
@@ -165,224 +122,16 @@ modules.react={...React,useEffect:()=>{},useMemo:fn=>fn(),useState:initial=>{
   if(index>=slots.length) slots.push(initial);
   return [slots[index],value=>slots[index]=typeof value==="function"?value(slots[index]):value];
 }};
-const Interactive=load("mods/DynamicBoardPanel.tsx").DynamicBoardPanel;
-function rerender() { cursor=0; return Interactive(); }
 function findText(node,text) {
   if(!React.isValidElement(node)) return [];
   const children=node.props.children;
   if(children===text) return [node];
   return React.Children.toArray(children).flatMap(child=>findText(child,text));
 }
-// A draft follows the building even if its tier changes or its name is duplicated.
-const armA={armKey:"9:1/5:2",name:"市中心",distance:"80m"};
-const armB={...armA,armKey:"9:1/6:2"};
-function streetView(...targets){
-  state.selectedSignJson=JSON.stringify({...sign,entityIndex:9,targets});
-  return rerender();
-}
-state.isToolActive=true;
-assert.equal(findText(rerender(),"XXL").length,0,"Fixed tall boards must not offer landscape sizes");
-findText(rerender(),"立式")[0].props.onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setPlacementMount",2]);
-state.placementSize=1;
-for(const [label,id] of [["L",2],["XL",4],["XXL",5],["竖版",3]]){
-  findText(rerender(),label)[0].props.onClick();
-  assert.deepEqual(calls.pop(),["dynamicBoard","setPlacementSize",id]);
-}
-slots.length=0;
-state.activeMode=0;
-findText(rerender(),"XL")[0].props.onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setSelectedBoardSize",4]);
-findText(rerender(),"吊装")[0].props.onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setSelectedMount",3]);
-findText(streetView(armA,armB),"双行分隔")[0].props.onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setStreetLayout",1]);
-findText(streetView(armA,armB),"目的地")[0].props.onClick();
-findText(streetView(armA,armB),"定制")[0].props.onClick();
-function aliasInput(view) {
-  function inputs(node) {
-    if(!React.isValidElement(node)) return [];
-    if(node.type==="input" && node.props.placeholder?.includes("建筑原名")) return [node];
-    return React.Children.toArray(node.props.children).flatMap(inputs);
-  }
-  const hits=inputs(view);
-  assert.equal(hits.length,1);
-  return hits[0].props;
-}
-const swappedView=()=>streetView(armB,{...armA,name:"中心广场"});
-const untouched=calls.length;
-assert.equal(findText(swappedView(),"留空跟随建筑").length,1,"Cohtml may hide placeholders");
-assert.equal(aliasInput(swappedView()).value,"","automatic name must not become a permanent alias");
-findText(swappedView(),"应用")[0].props.onClick?.();
-assert.equal(calls.length,untouched);
-const exact="站".repeat(19)+"🚉";
-assert.equal(Buffer.byteLength(exact),61);
-for(const value of [exact+"A","站".repeat(21),"A".repeat(62)]){
-  aliasInput(swappedView()).onChange({target:{value}});
-  const view=swappedView();
-  assert.equal(aliasInput(view).value,value,"keep draft for IME editing");
-  const apply=findText(view,"应用")[0].props;
-  assert.equal(apply.disabled,true);
-  apply.onClick?.();
-  assert.equal(calls.length,untouched,"reject too-long drafts before transport");
-}
-// QA121 observed Cohtml composition changes: Chinese candidate commit can cross the byte limit again.
-for(const tail of ["xue","xu","徐",""]){
-  const value="1".repeat(59)+tail;
-  aliasInput(swappedView()).onChange({target:{value}});
-  const view=swappedView(), n=Buffer.byteLength(value);
-  assert.equal(findText(view,"留空跟随建筑").length,1);
-  assert.equal(findText(view,n+"/61 字节").length,1);
-  assert.equal(findText(view,"应用")[0].props.disabled,n>61);
-}
-findText(swappedView(),"默认")[0].props.onClick();
-assert.equal(aliasInput(swappedView()).value,"");
-assert.equal(calls.length,untouched,"discard an unsaved draft without refreshing the street sign");
-aliasInput(swappedView()).onChange({target:{value:"  "+exact+"  "}});
-const swapped=swappedView();
-assert.ok(!findText(swapped,"应用")[0].props.disabled);
-findText(swapped,"应用")[0].props.onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setTargetLabel",armA.armKey,exact]);
-const saved=()=>streetView(armB,{...armA,customLabel:exact,name:exact});
-assert.equal(aliasInput(saved()).value,exact);
-findText(saved(),"应用")[0].props.onClick?.();
-assert.equal(calls.length,untouched);
-aliasInput(saved()).onChange({target:{value:"不保存"}});
-findText(saved(),"定制")[1].props.onClick();
-findText(saved(),"定制")[1].props.onClick();
-assert.equal(aliasInput(saved()).value,exact);
-assert.equal(calls.length,untouched);
-findText(saved(),"默认")[0].props.onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setTargetLabel",armA.armKey,""]);
-assert.equal(aliasInput(swappedView()).value,"");
-function getPreview(node) {
-  if (!React.isValidElement(node)) return;
-  if (node.type===dock.DockPreview) return node.props;
-  for(const child of React.Children.toArray(node.props.children)){
-    const props=getPreview(child);
-    if(props)return props;
-  }
-}
-getPreview(swappedView()).onArm(0);
-assert.equal(aliasInput(swappedView()).value,"");
-getPreview(saved()).onArm(1);
-assert.equal(aliasInput(saved()).value,exact);
-aliasInput(saved()).onChange({target:{value:"  "}});
-findText(saved(),"应用")[0].props.onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setTargetLabel",armA.armKey,""]);
-console.log("Street automatic naming, cancel, reset and UTF-8 boundaries passed");
-findText(swapped,"↑")[1].props.onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","moveTarget",armA.armKey,-1]);
-findText(swapped,"×")[0].props.onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","removeTarget",armB.armKey]);
-assert.equal(findText(streetView(armA),"自定义目的地名称").length,1);
-assert.equal(findText(streetView(armB,{...armA,armKey:"9:1/5:3"}),"自定义目的地名称").length,0);
-console.log("Street target identity across rename, reorder, removal and index reuse passed");
-slots.length=0;
 const boundTargets=[{name:"西站",kind:"火车",entityIndex:29,entityVersion:7,routes:0,noMatchingPlatform:true},
   {name:"东站",kind:"地铁",entityIndex:31,entityVersion:3,routes:1}];
 const filtered={...queue,infoBoard:{...queue.infoBoard,rows:[...rows, {...rows[0],dest:"反向站"}],
   hasBoundStop:true,boundTargets,nearbyCandidates:[],transportMask:8}};
-Object.assign(state,{isToolActive:true,activeMode:0,selectedSignJson:JSON.stringify(filtered)});
-const compact=rerender();
-assert.equal(findText(compact,"4 个站台 · 5 条线路").length,1);
-findText(compact,"管理站点")[0].props.onClick();
-const editor=rerender();
-for(const [label,id] of [["L",2],["XL",4],["XXL",5],["竖版",3]]){
-  findText(editor,label)[0].props.onClick();
-  assert.deepEqual(calls.pop(),["dynamicBoard","setSelectedBoardSize",id]);
-}
-assert.equal(findText(editor,"内容预览 · 最多 6 行").length,1);
-assert.equal(findText(editor,"未匹配").length,1);
-for(const [i,bt] of boundTargets.entries()){
-  findText(editor,"×")[i].props.onClick();
-  assert.deepEqual(calls.pop(),["dynamicBoard","removeTransitTarget",bt.entityIndex,bt.entityVersion]);
-}
-findText(editor,"线路")[0].props.onClick();
-const routeTab=rerender();
-assert.equal(findText(routeTab,"终点0").length,1);
-assert.equal(findText(routeTab,"反向站").length,0);
-assert.equal(findText(routeTab,"改向").length,5);
-console.log("Filtered binding removal, route identity and preview capacity passed");
-// QA122: equality at the UTF-8 payload boundary, and suppression of no-op / overflow requests.
-function inputs122(node){
-  if(!React.isValidElement(node))return [];
-  if(node.type==="input")return [node.props];
-  return React.Children.toArray(node.props.children).flatMap(inputs122);
-}
-function field122(placeholder){
-  const input=inputs122(rerender()).find(p=>p.placeholder===placeholder);
-  assert.ok(input,placeholder);
-  return input;
-}
-function button122(label,index=0){
-  const b=findText(rerender(),label)[index];
-  assert.ok(b,label);
-  return b.props;
-}
-function check122(placeholder,label,index,limit,action,...args){
-  const before=calls.length;
-  const input=()=>field122(placeholder);
-  const apply=()=>button122(label,index);
-  assert.equal(input().value,"",action+" should not copy automatic content");
-  apply().onClick?.();
-  assert.equal(calls.length,before,action+" no change");
-  const exact="站".repeat((limit-4)/3)+"🚉"+"a".repeat((limit-4)%3);
-  assert.equal(Buffer.byteLength(exact),limit);
-  for(const suffix of ["a","站","🚉"]){
-    const value=exact+suffix;
-    input().onChange({target:{value}});
-    assert.equal(input().value,value);
-    assert.equal(apply().disabled,true,action);
-    apply().onClick?.();
-    assert.equal(calls.length,before,action+" overflow");
-  }
-  input().onChange({target:{value:"  "+exact+"  "}});
-  assert.ok(!apply().disabled,action);
-  apply().onClick();
-  assert.deepEqual(calls.pop(),["dynamicBoard",action,...args,exact]);
-  if(action!=="setRouteOverride")assert.equal(input().value,exact);
-}
-button122("改向").onClick();
-check122("输入自定义起终点或方向","保存",0,61,"setRouteOverride",rows[0].routeIndex,rows[0].routeVersion);
-const mocked122={...filtered,enableScrollZone:true,panelLayout:"",infoBoard:{...filtered.infoBoard,rows:filtered.infoBoard.rows.map(r=>r.routeIndex===rows[0].routeIndex?{...r,hasCustomOverride:true,dest:"南站 - 北站"}:r)}};
-state.selectedSignJson=JSON.stringify(mocked122);
-button122("改向").onClick();
-assert.equal(field122("输入自定义起终点或方向").value,"南站 - 北站");
-button122("重置").onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setRouteOverride",rows[0].routeIndex,rows[0].routeVersion,""]);
-button122("站点").onClick();
-check122(mocked122.infoBoard.stationName,"改名",0,61,"setStationName");
-button122("排版").onClick();
-check122("如：1号站台 · 往市区方向","应用",0,61,"setHeaderSubtitle");
-check122("输入底部滚动公告文案","应用",1,125,"setScrollNoticeText");
-button122("换乘大厅").onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setHeaderSubtitle","换乘大厅"]);
-button122("排队候车提醒").onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setScrollNoticeText","请依次排队候车 · 注意站台安全"]);
-state.availableFontsJson=JSON.stringify(["Default","win:msyh.ttc","Local.ttf"]);
-state.selectedSignJson=JSON.stringify({...mocked122,textScale:105,textAlign:2,textFlags:1});
-for(const [label,args] of [["放大",[110,2,1]],["居右",[105,3,1]],["斜体",[105,2,3]],["恢复默认",[100,0,0]]]){
-  button122(label).onClick();
-  assert.deepEqual(calls.pop(),["dynamicBoard","setTypography",...args]);
-}
-button122("微软雅黑").onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setFont","win:msyh.ttc"]);
-button122("自定义资源").onClick();
-button122("刷新资源").onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","refreshAssets"]);
-button122("Local.ttf").onClick();
-assert.deepEqual(calls.pop(),["dynamicBoard","setFont","Local.ttf"]);
-state.previewImages=JSON.stringify([String(mocked122.entityIndex),"data:image/png;base64,QUJD"]);
-assert.match(renderToStaticMarkup(rerender()),/data:image\/png;base64,QUJD/);
-state.previewImages=JSON.stringify(["9999999","data:image/png;base64,QUJD"]);
-assert.doesNotMatch(renderToStaticMarkup(rerender()),/data:image\/png;base64,QUJD/);
-delete state.previewImages;
-delete state.availableFontsJson;
-button122("排版").onClick();
-console.log("Typography controls, resource imports and selection-scoped preview passed");
-state.selectedSignJson=JSON.stringify(filtered);
-console.log("Station, route, subtitle, notice and preset UTF-8 payload checks passed");
 const mod=load("mods/BoardModules.tsx");
 assert.ok(!mod.valid(mod.decode("H:0,0,20,4;0,3,20,17;-;-")));
 assert.ok(mod.valid(mod.decode("P:0,0,20,5;0,5,20,15;-;-")));
@@ -626,107 +375,10 @@ for(const [size,cols] of [[2,14],[3,14],[3,11],[2,20]]){
   }
 }
 console.log("Panel layout validation, compact capacity and PNG routing passed");
-
-// QA124: retain state, refs and effect dependencies while a live board changes order.
+// The old manual Apply, draft protection and mode-switch suites now use production
+// hooks in editor.cjs and pick.cjs plus the actual DOM in entry.cjs and position.cjs.
+modules.react=React;
 {
-  const cells=[];
-  let i,dirty,pending;
-  const memo=(fn,deps)=>{
-    const pos=i++, old=cells[pos];
-    if(!old || !deps || deps.length!==old.deps.length || deps.some((v,j)=>!Object.is(v,old.deps[j])))
-      cells[pos]={deps,value:fn()};
-    return cells[pos].value;
-  };
-  const effect=(fn,deps)=>memo(()=>pending.push(fn),deps);
-  modules.react={...React,useMemo:memo,useRef:value=>memo(()=>({current:value}),[]),
-    useEffect:effect,useLayoutEffect:effect,useCallback:(fn,deps)=>memo(()=>fn,deps),
-    useState:init=>{
-      const pos=i++;
-      if(!(pos in cells))cells[pos]=typeof init==="function"?init():init;
-      return [cells[pos],next=>{
-        const val=typeof next==="function"?next(cells[pos]):next;
-        if(!Object.is(cells[pos],val)){dirty=true;cells[pos]=val;}
-      }];
-    }};
-  const Panel=load("mods/DynamicBoardPanel.tsx").DynamicBoardPanel;
-  function tick(){
-    for(let pass=0;pass<10;pass++){
-      i=0;pending=[];dirty=false;
-      const tree=Panel();
-      pending.forEach(fn=>fn());
-      if(!dirty)return tree;
-    }
-    assert.fail("route editor failed to settle");
-  }
-  const route=(line,index)=>({line,routeIndex:index,routeVersion:1,status:"运行中",dest:"方向"+line,color:"#abcdef"});
-  const m=route("M1",72424), b=route("B1",72425), r=route("R1",229519), t=route("T1",229520);
-  function live(list,board=222757){
-    state.selectedSignJson=JSON.stringify({...filtered,entityIndex:board,infoBoard:{...filtered.infoBoard,rows:list}});
-    return tick();
-  }
-  const editBox=tree=>inputs122(tree).find(p=>p.placeholder==="输入自定义起终点或方向");
-  function order(node){
-    if(!React.isValidElement(node))return [];
-    const c=node.props.children;
-    return typeof c==="string" && /^[MBRT]1$/.test(c)?[c]:React.Children.toArray(c).flatMap(order);
-  }
-  const click=(tree,label,n=0)=>findText(tree,label)[n].props.onClick();
-  click(live([m,b,r]),"线路");
-  click(tick(),"改向");
-  editBox(tick()).onChange({target:{value:"市中心"}});
-  const updated=live([r,b,{...m,status:"正在上下客",dest:"北行"}]);
-  assert.deepEqual(order(updated),["M1","B1","R1"],"arrival sorting moved the editor");
-  assert.equal(editBox(updated).value,"市中心");
-  assert.equal(findText(updated,"正在上下客").length,1);
-  assert.equal(findText(updated,"北行").length,1);
-  assert.deepEqual(getPreview(updated).sign.infoBoard.rows.map(x=>x.line),["R1","B1","M1"]);
-  const plus=live([t,r,m,b,{...m,dest:"南行"}]);
-  assert.deepEqual(order(plus),["M1","B1","R1","T1"]);
-  click(plus,"保存");
-  assert.deepEqual(calls.pop(),["dynamicBoard","setRouteOverride",72424,1,"市中心"]);
-  const again=live([m,b,r]);
-  getPreview(again).onRoute(m);
-  const first=order(tick());
-  editBox(tick()).onChange({target:{value:"不可串线"}});
-  assert.deepEqual(order(live([b,r,m])),first);
-  assert.ok(!editBox(live([b,r,{...m,routeVersion:2}])));
-  assert.ok(!editBox(live([b,r,m])),"removed route draft must not resurrect");
-  getPreview(tick()).onRoute(m);
-  editBox(tick()).onChange({target:{value:"旧牌草稿"}});
-  live([m,r,b],71999);
-  click(tick(),"线路");
-  assert.ok(!editBox(tick()));
-  console.log("Live route edit stability, preview order, replacement and board switch passed");
-}
-
-{
-  Object.assign(state,{isToolActive:true,activeMode:6,selectedSignJson:JSON.stringify(info),
-    draftValues:"[2.62,4.68,-3.5,15,4.68,1,1]"});
-  const fine = render(DynamicBoardPanel,{});
-  for (const label of ["X","Y 高度","Z","水平旋转"]) {
-    assert.ok(fine.includes('aria-label="'+label+'"'));
-    for(const action of ["减少","增加"]) assert.ok(fine.includes('aria-label="'+label+' '+action+'"'));
-  }
-  for (const n of ["2.62","4.68","-3.50","15.00"]) assert.ok(fine.includes('value="'+n+'"'));
-  assert.match(fine,/role="checkbox"[^>]+aria-checked="true"/);
-  state.draftValues="[0,0,0,0,0,0,0]";
-  assert.doesNotMatch(render(DynamicBoardPanel,{}),/支架随动伸缩/);
-  modules.bindings.dbActions.setDraftValue(3,5,true);
-  assert.deepEqual(calls.pop().slice(1),["setDraftValue",3,5,true]);
-  console.log("Draft inputs, axis steps, rotation and support visibility passed");
-}
-
-{
-  slots.length=0;
-  Object.assign(state,{isToolActive:true,uiLanguage:3,activeMode:0,selectedSignJson:JSON.stringify({...info,frameColor:"#E6F2FF"})});
-  const view=rerender();
-  for (const name of ["Apply","Undo","Save preset","Type","Size"]) assert.equal(findText(view,name).length,1,name);
-  findText(view,"Undo")[0].props.onClick();
-  assert.deepEqual(calls.pop(),["dynamicBoard","finishChanges",1,true]);
-  findText(view,"Apply")[0].props.onClick();
-  assert.deepEqual(calls.pop(),["dynamicBoard","finishChanges",1,false]);
-  findText(view,"Save preset")[0].props.onClick();
-  assert.equal(findText(rerender(),"Apply and save").length,1);
   const framed={...info,frameColor:"#E6F2FF",panelShape:1,showFrame:true};
   assert.equal(dock.previewFrame(framed).border,"4rem solid #E6F2FF");
   assert.equal(dock.previewFrame({...framed,showFrame:false}).border,"0rem solid #E6F2FF");
@@ -734,92 +386,8 @@ console.log("Panel layout validation, compact capacity and PNG routing passed");
   assert.equal(dock.previewFrame({...framed,mount:2,standStyle:0}).border,"6rem solid #E6F2FF");
   assert.match(renderToStaticMarkup(mod.BoardModules({sign:framed,image:"sample",edit:false,files:[]})),/4rem solid #E6F2FF/);
   assert.equal(dock.previewFrame(framed).borderRadius,"12rem");
-  console.log("English global controls, undo scope and frame preview passed");
-}
-
-// Every translatable string has an entry in every dictionary, and nothing is left over.
-{
-  const used=new Set(Object.values(modules.bindings.labels));
-  const root=__dirname+"/../src/";
-  for(const file of ["bindings.ts",...fs.readdirSync(root+"mods").filter(f=>f.endsWith(".tsx")).map(f=>"mods/"+f)]){
-    const source=ts.createSourceFile(file,fs.readFileSync(root+file,"utf8"),ts.ScriptTarget.Latest,true,
-      file.endsWith("x")?ts.ScriptKind.TSX:ts.ScriptKind.TS);
-    (function walk(node){
-      if(ts.isCallExpression(node) && /^trf?$/.test(node.expression.getText())){
-        const en=node.arguments[1];
-        if(ts.isStringLiteralLike(en))used.add(en.text);
-        // bindings.ts forwards variables to tr(); the panel must pass literals.
-        else assert.equal(file,"bindings.ts",file+": "+node.getText());
-      }
-      ts.forEachChild(node,walk);
-    })(source);
-  }
-  const marks=text=>(text.match(/\{\d+\}/g)||[]).sort().join();
-  for(const name of LANGS){
-    const dictionary=modules["./"+name].default;
-    for(const key of used){
-      assert.ok(dictionary[key]?.trim(),name+" misses: "+key);
-      assert.equal(marks(dictionary[key]),marks(key),name+" placeholders: "+key);
-    }
-    for(const [key,value] of Object.entries(dictionary)){
-      assert.ok(used.has(key),name+" unused: "+key);
-      if(!["zhHant","ja"].includes(name))assert.doesNotMatch(value,/\p{Script=Han}/u,name+": "+key);
-    }
-  }
-  console.log(used.size+" strings present in "+LANGS.length+" dictionaries");
 }
 {
-  modules.react=React;
-  modules["./DockPreview"]=dock;
-  const Panel=load("mods/DynamicBoardPanel.tsx").DynamicBoardPanel;
-  const streetSign={...sign,entityIndex:3,targets:[{armKey:"a",name:"A",distance:"80 m"}]};
-  const names=modules.bindings.LANGUAGE_NAMES;
-  for(let language=1;language<=12;language++){
-    for(const selected of [streetSign,info]){
-      Object.assign(state,{isToolActive:true,activeMode:0,uiLanguage:language,selectedSignJson:JSON.stringify(selected)});
-      const markup=render(Panel);
-      assert.ok(markup.includes(">"+names[language]+"<"),names[language]);
-      if(language>2 && language!==9)assert.doesNotMatch(markup.replace(/中央站|市中心|终点\d|运行中/g,""),/应用修改|撤销|管理站点/);
-    }
-  }
-  modules.bindings.setLanguage(4);
-  assert.equal(modules.bindings.statusLabel("正在上下客"),"Einstieg");
-  assert.equal(modules.bindings.presetLabel({name:"德国 · 站台",isBuiltIn:true}),"Deutschland · Bahnsteig");
-  assert.equal(modules.bindings.trf("最多{0}行","Up to {0} rows",4),"Bis zu 4 Zeilen");
-  modules.bindings.setLanguage(1);
-  console.log("Street and info panels render in all 12 languages");
-}
-{
-  slots.length=0;
-  modules.react={...React,useEffect:()=>{},useMemo:fn=>fn(),useState:initial=>{
-    const index=cursor++;
-    if(index>=slots.length) slots.push(initial);
-    return [slots[index],value=>slots[index]=typeof value==="function"?value(slots[index]):value];
-  }};
-  const Panel=load("mods/DynamicBoardPanel.tsx").DynamicBoardPanel;
-  const view=()=>{cursor=0;return Panel();};
-  const click=text=>findText(view(),text)[0].props.onClick();
-  const board={...filtered,layoutPreset:0,boardLanguage:0,panelLayout:""};
-  Object.assign(state,{isToolActive:true,activeMode:0,uiLanguage:1,selectedSignJson:JSON.stringify(board)});
-  click("简体中文");
-  click("日本語");
-  assert.deepEqual(calls.pop(),["dynamicBoard","setUiLanguage",9]);
-  assert.equal(findText(view(),"日本語").length,0,"menu closes on selection");
-  click("管理站点");
-  click("排版");
-  click("Deutsch");
-  assert.deepEqual(calls.pop(),["dynamicBoard","setBoardLanguage",4]);
-  click("跟随游戏");
-  assert.deepEqual(calls.pop(),["dynamicBoard","setBoardLanguage",0]);
-  click("轮播");
-  for(const [i,name] of ["中国","德国","法国","意大利"].entries()){
-    click(name);
-    assert.deepEqual(calls.pop(),["dynamicBoard","setLayoutPreset",i+5]);
-  }
-  state.selectedSignJson=JSON.stringify({...board,layoutPreset:6,panelLayout:"H:0,0,20,4;0,4,20,16;-;-"});
-  const markup=renderToStaticMarkup(view());
-  assert.match(markup,/候车人数满 10 人后按档显示/);
-  for(const b of ["简洁","动态站序"])assert.equal(findText(view(),b)[0].props["aria-pressed"],false);
   const row={...rows[0],status:"正在上下客",upcoming:"西口",portraitWait:"10+"};
   for(const layoutPreset of [5,6,7,8]){
     const national={...info,layoutPreset,accentColor:"#FFAA00",infoBoard:{...info.infoBoard,rows:[{...row,status:"运行中"},row]}};
@@ -831,5 +399,34 @@ console.log("Panel layout validation, compact capacity and PNG routing passed");
       assert.match(html,layoutPreset===6?/#FFAA00/:/#16a34a/);
     }
   }
-  console.log("Language menu, board language and national designs passed");
+  console.log("National designs, frame and preview checks passed");
 }
+
+{
+  modules["mods/DynamicBoardPanel"]={DynamicBoardPanel};
+  modules["mods/DynamicBoardToolbarButton"]={DynamicBoardToolbarButton:()=>null};
+  modules["mods/HideGameOptions"]=load("mods/HideGameOptions.tsx");
+  const extensions=[];
+  load("index.tsx").default({append(){},extend:(...args)=>extensions.push(args)});
+  assert.deepEqual(extensions.map(([path,name])=>[path,name]),[
+    ["game-ui/game/components/tool-options/tool-options-panel.tsx","ToolOptionsPanel"],
+    ["game-ui/game/components/tool-options/console-tool-options-panel.tsx","ConsoleToolOptionsPanel"]
+  ]);
+  for(const [,,wrap] of extensions){
+    const received=[], props={title:"Roads",data:{id:17},onPress:()=>{}};
+    const Wrapped=wrap(p=>{received.push(p);return React.createElement("b",null,p.title);});
+    for(const active of [false,true,false]){
+      state.isToolActive=active;
+      const before=received.length;
+      assert.equal(render(Wrapped,props),active?"":"<b>Roads</b>");
+      assert.equal(received.length,before+Number(!active));
+      if(!active){
+        assert.deepEqual(received.at(-1),props);
+        assert.equal(received.at(-1).data,props.data);
+      }
+    }
+  }
+  console.log("Both game options panels hide and restore with unchanged props");
+}
+
+require("./dictionaries.cjs");

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "name": "海湾蓝 · 动态队列",
+  "style": {
+    "LayoutPreset": 4,
+    "PanelLayout": "H:0,0,20,4;0,4,20,14;0,18,20,2;-",
+    "HeaderSubtitle": "出发 · Departures",
+    "HeaderBgColor": "#065A89",
+    "BackgroundColor": "#0B1C2B",
+    "PrimaryTextColor": "#F0F6FB",
+    "SecondaryTextColor": "#BED9EA",
+    "AlternateRows": true,
+    "OddRowColor": "#112739",
+    "EvenRowColor": "#1D3951",
+    "FixedRowCount": 0,
+    "EnableScrollZone": true,
+    "ScrollNoticeText": "请先下后上，注意站台间隙",
+    "ClockOptions": 258,
+    "ShowFrame": true,
+    "PanelShape": 1,
+    "FrameColor": "#264057"
+  }
+}

@@ -5,8 +5,9 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node tests/appearance.cjs",
-    "build": "webpack",
+    "test": "node tests/suite.cjs test",
+    "layout": "node tests/suite.cjs layout",
+    "build": "webpack && node tests/game-css.cjs",
     "dev": "webpack --watch",
     "update": "npx create-csii-ui-mod update",
     "clean": "npx create-csii-ui-mod clean"

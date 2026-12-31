@@ -1,0 +1,177 @@
+$navy: rgba(20,27,34,.9);
+$surface: rgba(28,41,54,.9);
+$edge: rgba(153,211,233,.42);
+$text:#F0FBFF;
+$accent:#4AC0F0;
+$muted:#B7CBD9;
+$warn:#FFCB00;
+$error:#FF9CA2;
+@mixin line($color) {
+  border:1rem solid $color;
+}
+@mixin group($space:8rem) {
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  > * + * {margin-left:$space;}
+}
+.root {
+  position:absolute;
+  z-index:105;
+  left:4%;width:92%;bottom:98rem;
+  display:flex;flex-direction:column;
+  font-size:14rem;line-height:18rem;
+  color:$text;pointer-events:auto;
+  &, * {box-sizing:border-box;}
+  button, input {
+    color:$text;
+    height:28rem;
+    flex-shrink:0;
+    min-width:0;
+    border-radius:4rem;
+    font-size:14rem;
+    line-height:18rem;
+    padding:0 8rem;
+    white-space:nowrap;
+  }
+  input {
+    padding:4rem 8rem;
+    background-color:$navy;
+    @include line(rgba(153,211,233,.4));
+    &[aria-invalid="true"]{border-color:$error;color:$error;}
+    &:focus{border-color:$warn;}
+  }
+  button {
+    display:flex;align-items:center;justify-content:center;
+    background-color:#223141;
+    @include line(rgba(153,211,233,.22));
+    transition:background-color .08s;
+    &:hover{background-color:#344A62;}
+    &[aria-pressed="true"], &.selected {
+      background-color:#147598;border-color:$accent;
+      border-width:2rem;padding-left:7rem;padding-right:7rem;
+      &:hover{background-color:#1885AC;}
+    }
+    &.main {
+      flex-shrink:0;
+      width:250rem;height:36rem;
+      font-size:16rem;font-weight:bold;
+      margin-left:8rem;
+      background-color:#147598;border-color:$accent;
+      &:hover{background-color:#1885AC;}
+    }
+    &:active {background-color:#126F92;}
+    &[aria-pressed="true"]:active, &.selected:active {background-color:#126F92;}
+    &.main:active {background-color:#126F92;}
+    &[disabled], &[disabled]:hover, &[disabled]:active {
+      transition:none;color:#9DB2C0;background-color:transparent;border-color:transparent;
+    }
+    &.main[disabled] {background-color:#223141;border-color:rgba(153,211,233,.22);}
+    &.icon{width:28rem;padding:0;}
+    img {width:20rem;height:20rem;pointer-events:none;}
+    &[disabled] img {opacity:.48;}
+  }
+  .muted {color:$muted;}
+  .blue {color:$accent;}
+  .warn {color:$warn;}
+  .error, button.error {color:$error;}
+  .small {font-size:12rem;}
+}
+.bar,.work,.menu,.strip {
+  @include line($edge);border-radius:8rem;
+  background-color:$navy;
+}
+.bar {
+  @include group(4rem);
+  height:44rem;white-space:nowrap;padding:0 3rem 0 7rem;
+  > * {flex-shrink:0;}
+  [data-prompt] {white-space:normal;line-height:18rem;flex:1 1 0%;}
+}
+.root .bar {
+  [data-step] {padding:0;height:30rem;font-size:14rem;}
+  [data-step][aria-pressed="false"] {background-color:transparent;border-color:transparent;}
+  .tick {color:#48D991;margin-right:4rem;}
+  [data-step] span {line-height:22rem;}
+  [data-step][aria-pressed="false"]:hover {color:$accent;}
+  [data-step][disabled]:hover {color:#9DB2C0;}
+  &[data-slim="true"] .main {width:210rem;padding:0 3rem;}
+}
+.divider {width:1rem;height:22rem;background-color:rgba(153,211,233,.22);}
+.right {
+  font-size:14rem;line-height:22rem;color:$muted;width:126rem;text-align:left;
+  background-color:transparent;border-width:0;box-shadow:none;
+}
+.bar {
+  .divider {width:1px;}
+  .divider, [data-prompt], .right {margin-left:12rem;}
+  [data-prompt] + .divider {margin-left:8rem;}
+  &[data-slim="true"] {
+    .divider, [data-prompt], .right {margin-left:8rem;}
+    [data-prompt] + .divider {margin-left:4rem;}
+  }
+}
+.menu,.strip {position:absolute;left:0;bottom:50rem;background-color:$surface;}
+.root .menu {
+  width:196rem;padding:6rem;display:flex;flex-direction:column;align-items:stretch;
+  > button {height:54rem;justify-content:space-between;font-size:16rem;line-height:24rem;padding:0 5rem 0 9rem;}
+  > button img {width:76rem;height:42rem;}
+  > button + button {margin-top:4rem;}
+}
+.strip {
+  @include group(4rem);
+  padding:0 7rem;height:40rem;white-space:nowrap;
+  [role="group"],[data-toggles] {@include group(4rem);}
+  > span {color:$muted;margin-right:4rem;}
+  .divider {margin:0 4rem 0 8rem;}
+  [data-size] {width:42rem;}
+  button[data-free-size] {width:68rem;padding:0;}
+  .widthEdit {width:230rem;}
+}
+.root .widthEdit {
+  @include group(4rem);
+  button {width:28rem;padding:0;}
+  button[data-width-apply] {width:32rem;background-color:#187B55;}
+  input {flex:1 1 62rem;min-width:42rem;padding:0 3rem;text-align:center;}
+  span {font-size:12rem;white-space:nowrap;}
+}
+.drawer {overflow:hidden;transition:height .12s;}
+.work {
+  display:flex;flex-direction:row;align-items:stretch;
+  padding:11rem;position:relative;background-color:$surface;
+  height:390rem;margin-bottom:6rem;
+}
+.root[data-narrow="true"] .work {height:640rem;}
+.root .work[data-position] {width:808rem;height:196rem;}
+.grow {flex-grow:1;min-width:0;}
+.row,.heading {@include group;flex-shrink:0;height:28rem;}
+.heading {margin-bottom:12rem;}
+.column {
+  display:flex;flex-direction:column;
+  flex-basis:0;flex-grow:1;min-width:0;min-height:0;
+  > * + * {margin-top:8rem;}
+}
+.columns {@include group(24rem);align-items:flex-start;min-height:0;}
+[data-narrow="true"] .columns > * + * {margin-left:16rem;}
+.groupTitle {@include group;justify-content:space-between;height:20rem;line-height:20rem;font-weight:600;}
+.groupTitle .muted {font-weight:400;}
+.label {color:$muted;}
+.title {font-size:16rem;font-weight:600;line-height:28rem;}
+.hint {font-size:14rem;line-height:18rem;}
+.feedback {position:absolute;right:0;bottom:100%;margin-bottom:6rem;background-color:$navy;}
+.feedback {max-width:100%;padding:7rem 11rem;border-radius:8rem;@include line($edge);}
+[data-small-height="true"] {
+  button,input,.bar,.work,.menu,.strip,.feedback {border-width:1px;}
+}
+// The flex basis includes padding and the border. A double cell also
+// takes the space of one 8rem gutter. The heading column is always 56rem.
+.root [data-line] {
+  > * {min-width:0;flex:1 1 24rem;}
+  > [data-span="2"] {flex:2 1 56rem;}
+  > [data-span="4"] {flex:4 1 120rem;}
+}
+.root [data-line=""] > :first-child {flex:0 0 56rem;color:$muted;}
+.root .work button {
+  padding-left:4rem;padding-right:4rem;
+  &[aria-pressed="true"] {padding-left:3rem;padding-right:3rem;}
+}
+.work button[data-error="true"] {color:$error;border-color:$error;}

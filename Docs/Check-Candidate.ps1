@@ -1,4 +1,4 @@
-﻿# Local checks only. Never invokes ModPublisher or writes to the game profile.
+# Local checks only. Never invokes ModPublisher or writes to the game profile.
 param(
     [int]$Revision = 242,
     [string]$Package = "$PSScriptRoot/DynamicBoard-QA$Revision.zip",
@@ -11,7 +11,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ui = Join-Path $PSScriptRoot '../DynamicBoard/UI'
-[xml]$xml = Get-Content -LiteralPath $Configuration -Raw -Encoding UTF8
+[xml]$xml = Get-Content -LiteralPath $Configuration -Raw
 $version = (Get-Content -LiteralPath $Launcher -Raw | ConvertFrom-Json).version
 $run = Select-String -LiteralPath $SceneLog -Pattern '^Game version: (\S+)' | Select-Object -Last 1
 $target = $xml.Publish.GameVersion.Value
@@ -25,11 +25,11 @@ if (!$run -or !$version -or $version -cne $run.Matches[0].Groups[1].Value -or ($
     throw "Game version mismatch (launcher $version, config $($xml.Publish.GameVersion.Value)). Check the last run before changing the target."
 }
 $moduleId = (Get-Content "$ui/mod.json" -Raw | ConvertFrom-Json).id
-if ($moduleId -cne 'DynamicBoard' -or $xml.Publish.DisplayName.Value -cne 'Dynamic Boards | 动态标牌') {
+if ($moduleId -cne 'DynamicBoard' -or $xml.Publish.DisplayName.Value -cne 'Dynamic Boards | 造标牌') {
     throw 'Unexpected module ID or public display name'
 }
 $shots = @($xml.Publish.Screenshot | ForEach-Object { $_.Value })
-if (($shots -join ',') -cne 'Properties/styles-1.1.jpg,Properties/station.png,Properties/layout.png,Properties/palette.png,Properties/resources.png,Properties/clock-en.png,Properties/frame-en.png') {
+if (($shots -join ',') -cne 'Properties/presets-zh.png,Properties/templates-zh.png,Properties/wall-en.png,Properties/street-en.png,Properties/styles-1.1.jpg') {
     throw 'Unexpected screenshot list'
 }
 foreach ($shot in $shots) {
@@ -48,6 +48,9 @@ $expected = @('DynamicBoard.dll','DynamicBoard.pdb','StbTrueTypeSharp.dll',
 $hashes = @{}
 if ($WindowsRelease) {
     $expected = @($expected | Where-Object { $_ -notmatch '\.(pdb|so|bundle)$' })
+    $icons = @(Get-ChildItem "$ui/build/images" -File -Filter '*.svg')
+    if (!$icons.Count) { throw 'No icons in UI build' }
+    $expected += @($icons | ForEach-Object { "images/$($_.Name)" })
     $modVersion = (Get-Content "$ui/mod.json" -Raw | ConvertFrom-Json).version
     if ($xml.Publish.ModVersion.Value -cne $modVersion) { throw 'Mod version mismatch' }
     if (!(Select-String -LiteralPath "$ui/build/DynamicBoard.mjs.LICENSE.txt" -SimpleMatch 'Permission is hereby granted' -Quiet)) {
@@ -65,13 +68,13 @@ $zip = [IO.Compression.ZipFile]::OpenRead((Get-Item -LiteralPath $Package).FullN
 try {
     if ($zip.Entries.Count -ne $expected.Count) { throw 'Wrong file count' }
     foreach ($entry in $zip.Entries) {
-        $name = $entry.FullName
+        $name = $entry.FullName.Replace('\','/')
         if ($expected -cnotcontains $name -or !$hashes.ContainsKey($name)) { throw "Unexpected package entry $name" }
         $stream = $entry.Open()
         try { $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
         finally { $stream.Dispose() }
         if ($actual -ne $hashes[$name]) { throw "Hash mismatch $name" }
-        if ($name -match '\.(css|mjs|txt)$' -and (Get-FileHash -LiteralPath "$ui/build/$name").Hash -ne $actual) { throw "UI mismatch $name" }
+        if ($name -match '\.(css|mjs|txt|svg)$' -and (Get-FileHash -LiteralPath "$ui/build/$name").Hash -ne $actual) { throw "UI mismatch $name" }
         $hashes.Remove($name)
     }
 } finally { $zip.Dispose() }

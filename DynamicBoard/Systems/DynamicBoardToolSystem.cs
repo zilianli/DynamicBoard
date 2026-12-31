@@ -62,6 +62,7 @@ namespace DynamicBoard.Systems
         private float3 m_LastStableWallNormal = new float3(0f, 0f, 1f);
         private bool m_HasStableWallNormal;
         private bool m_WorldYawInitialized;
+        private float m_InitialWorldYaw;
         private float m_NextPreviewTransitScanTime;
         private float3 m_LastPreviewTransitScanPos;
         private bool m_LastPreviewHasNearbyTransit;
@@ -76,9 +77,9 @@ namespace DynamicBoard.Systems
 
         public DynamicBoardToolMode ActiveMode { get; private set; } = DynamicBoardToolMode.SelectAndEdit;
         public Entity SelectedSign { get; private set; } = Entity.Null;
-
         // Placement configuration controlled from UI
         public BoardSize PlacementBoardSize { get; set; } = BoardSize.Medium;
+        public int PlacementWallWidthCm { get; set; }
         public MountType PlacementMountType { get; set; } = MountType.WallMounted;
         public bool SnapToRoadEdge { get; set; } = true;
         public bool AllowAnarchyInterior { get; set; } = false;
@@ -152,6 +153,7 @@ namespace DynamicBoard.Systems
 
         protected override void OnDestroy()
         {
+            ResetSession();
             m_AxisButton?.Dispose();
             m_Handles?.Dispose();
             if (m_LocalPageUpAction != null)
@@ -196,6 +198,7 @@ namespace DynamicBoard.Systems
         protected override void OnStartRunning()
         {
             base.OnStartRunning();
+            RestoreSession();
             m_PendingPageDir = 0;
             m_PendingPageShift = false;
             m_LocalPageUpAction?.Enable();
@@ -207,6 +210,7 @@ namespace DynamicBoard.Systems
 
         protected override void OnStopRunning()
         {
+            PauseSession();
             m_LocalPageUpAction?.Disable();
             m_LocalPageDownAction?.Disable();
             m_PendingPageDir = 0;
@@ -234,7 +238,8 @@ namespace DynamicBoard.Systems
         private bool IsWorldInputAllowed()
         {
             var im = InputManager.instance;
-            return m_HasFocus && im != null && !im.mouseOverUI && im.mouseOnScreen && !IsTextInputActive();
+            return m_HasFocus && im != null && !im.mouseOverUI && im.mouseOnScreen &&
+                !PanelHover && !EditorBlocked && !IsTextInputActive();
         }
 
         private void SyncToolActions(bool allowInput)
@@ -268,6 +273,7 @@ namespace DynamicBoard.Systems
             ClearPositionDraft();
             requireUnderground = false;
             if (m_RenderSystem != null) m_RenderSystem.UndergroundEditing = false;
+            ResetSession();
             SelectedSign = Entity.Null;
             IsUiTextInputFocused = false;
             m_LastElevationHandledFrame = -1;
@@ -281,28 +287,6 @@ namespace DynamicBoard.Systems
             m_RenderSystem?.SetHighlightedEntity(Entity.Null);
             m_StreetSignSystem?.SetSelectedSign(Entity.Null);
             m_TransitInfoSystem?.SetSelectedBoard(Entity.Null);
-        }
-
-        public void ActivateTool(DynamicBoardToolMode mode)
-        {
-            if (mode == DynamicBoardToolMode.FinePosition) return;
-            ClearPositionDraft();
-            m_RenderSystem?.SetPreviewState(default);
-            ActiveMode = mode;
-            if (mode == DynamicBoardToolMode.PlaceStreetFingerpost || mode == DynamicBoardToolMode.PlaceInfoBoard)
-            {
-                // DB-02: Clear stale selection when entering placement mode so preset clicks never mutate old signs!
-                ClearSelectionInternal();
-                EnsureInitialWorldYaw();
-            }
-            StatusHint = GetDefaultHintForMode(mode);
-
-            if (m_ToolSystem.activeTool != this)
-            {
-                m_ToolSystem.activeTool = this;
-            }
-
-            OnStateChanged?.Invoke();
         }
 
         public void DeactivateTool()
@@ -320,6 +304,7 @@ namespace DynamicBoard.Systems
         {
             if (mode != DynamicBoardToolMode.FinePosition) ClearPositionDraft();
             ActiveMode = mode;
+            m_TargetHint = null;
             if (mode == DynamicBoardToolMode.PlaceStreetFingerpost || mode == DynamicBoardToolMode.PlaceInfoBoard)
             {
                 // DB-02: Clear old selection when entering placement mode
@@ -355,39 +340,9 @@ namespace DynamicBoard.Systems
                 float3 towardCam = math.normalizesafe(new float3(-cam.transform.forward.x, 0f, -cam.transform.forward.z), new float3(0f, 0f, 1f));
                 float deg = math.degrees(math.atan2(towardCam.x, towardCam.z));
                 PreviewYawDegrees = (Mathf.Round(deg / 15f) * 15f + 360f) % 360f;
+                m_InitialWorldYaw = PreviewYawDegrees;
                 m_WorldYawInitialized = true;
             }
-        }
-
-        public void FinishEditAndContinuePlacing()
-        {
-            SignMode nextSignMode = SignMode.StreetFingerpost;
-            if (SelectedSign != Entity.Null && EntityManager.Exists(SelectedSign) &&
-                EntityManager.HasComponent<DynamicSignData>(SelectedSign) &&
-                EntityManager.HasComponent<SignStyleData>(SelectedSign))
-            {
-                var data = EntityManager.GetComponentData<DynamicSignData>(SelectedSign);
-                var style = EntityManager.GetComponentData<SignStyleData>(SelectedSign);
-                nextSignMode = data.Mode;
-
-                if (data.Mode == SignMode.StreetFingerpost)
-                {
-                    m_RenderSystem.PresetManager.LastUsedStreetStyle = style;
-                }
-                else
-                {
-                    m_RenderSystem.PresetManager.LastUsedInfoBoardStyle = style;
-                    PlacementBoardSize = data.Size;
-                    PlacementMountType = data.Mount;
-                }
-            }
-
-            SelectedSign = Entity.Null;
-            m_RenderSystem?.SetHighlightedEntity(Entity.Null);
-            SetMode(nextSignMode == SignMode.StreetFingerpost
-                ? DynamicBoardToolMode.PlaceStreetFingerpost
-                : DynamicBoardToolMode.PlaceInfoBoard);
-            StatusHint = UiText.T("已沿用最近风格 · 继续左键摆放同类标牌", "Reused the last style · Keep left-clicking to place more");
         }
 
         public void StartMoveSelectedSign()
@@ -404,6 +359,7 @@ namespace DynamicBoard.Systems
             if (data.Mode == SignMode.TransitInfoBoard)
             {
                 PlacementBoardSize = data.Size;
+                PlacementWallWidthCm = data.EffectiveWidth;
                 PlacementMountType = SignLogicHelpers.NormalizeMountForSize(data.Size, data.Mount);
                 if (PlacementMountType == MountType.WallMounted)
                 {
@@ -445,106 +401,38 @@ namespace DynamicBoard.Systems
             HandleElevationKey(-0.20f, allowShiftFineScale: true);
         }
 
+        private bool CanAdjust() => BoardActive && m_HasFocus && !IsTextInputActive() && !Dragging &&
+            !EditorBlocked && (Flow.Placing || Flow.Step == 4) && (!Flow.Placed || ValidSign(SelectedSign));
+
         public void HandleElevationKey(float baseDelta, bool allowShiftFineScale = true)
         {
-            if (ActiveMode == DynamicBoardToolMode.FinePosition) return;
-            // RT-01: Guard against inactive tool, text input focus, and same-frame double-trigger
-            if (m_ToolSystem == null || m_ToolSystem.activeTool != this || !m_HasFocus || IsTextInputActive())
+            if (!CanAdjust() || !SignLogicHelpers.TryConsumeElevationFrame(ref m_LastElevationHandledFrame, UnityEngine.Time.frameCount))
                 return;
-
-            if (!SignLogicHelpers.TryConsumeElevationFrame(ref m_LastElevationHandledFrame, UnityEngine.Time.frameCount))
-                return;
-
-            var kb = Keyboard.current;
-            bool shift = allowShiftFineScale && kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
-            float delta = shift ? baseDelta * 0.25f : baseDelta;
-
-            if (ActiveMode == DynamicBoardToolMode.SelectAndEdit &&
-                SelectedSign != Entity.Null && EntityManager.Exists(SelectedSign) &&
-                EntityManager.HasComponent<DynamicSignData>(SelectedSign))
-            {
-                var data = EntityManager.GetComponentData<DynamicSignData>(SelectedSign);
-                var tf = EntityManager.GetComponentData<Game.Objects.Transform>(SelectedSign);
-                SignLogicHelpers.NudgeElevation(ref data.ElevationOffset, ref tf.m_Position.y, delta);
-                EntityManager.SetComponentData(SelectedSign, data);
-                EntityManager.SetComponentData(SelectedSign, tf);
-                StatusHint = UiText.F("已调整高度偏移：{0}", "Height offset: {0}", SignLogicHelpers.FormatElevationOffsetMeters(data.ElevationOffset));
-                OnStateChanged?.Invoke();
-            }
-            else
-            {
-                AdjustPreviewElevation(delta);
-            }
+            float delta = allowShiftFineScale && Keyboard.current?.shiftKey.isPressed == true ? baseDelta * .25f : baseDelta;
+            if (Flow.Step == 4) SetDraftValue(1, delta, true);
+            else AdjustPreviewElevation(delta);
         }
 
         public void HandleRotateKey(float baseDeltaDeg, bool allowShiftFineScale = true)
         {
-            if (ActiveMode == DynamicBoardToolMode.FinePosition) return;
-            if (m_ToolSystem == null || m_ToolSystem.activeTool != this || !m_HasFocus || IsTextInputActive())
-                return;
-
-            var kb = Keyboard.current;
-            bool shift = allowShiftFineScale && kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
-            float delta = shift ? baseDeltaDeg / 3f : baseDeltaDeg;
-
-            if (ActiveMode == DynamicBoardToolMode.SelectAndEdit &&
-                SelectedSign != Entity.Null && EntityManager.Exists(SelectedSign) &&
-                EntityManager.HasComponent<DynamicSignData>(SelectedSign))
-            {
-                var data = EntityManager.GetComponentData<DynamicSignData>(SelectedSign);
-                var tf = EntityManager.GetComponentData<Game.Objects.Transform>(SelectedSign);
-                data.ManualYaw = (data.ManualYaw + delta + 360f) % 360f;
-                tf.m_Rotation = math.mul(tf.m_Rotation, quaternion.RotateY(math.radians(delta)));
-                EntityManager.SetComponentData(SelectedSign, data);
-                EntityManager.SetComponentData(SelectedSign, tf);
-                if (data.Mode == SignMode.StreetFingerpost)
-                    m_StreetSignSystem.ForceRefreshSign(SelectedSign);
-                OnStateChanged?.Invoke();
-            }
-            else
-            {
-                AdjustPreviewYaw(delta);
-            }
+            if (!CanAdjust()) return;
+            float delta = allowShiftFineScale && Keyboard.current?.shiftKey.isPressed == true ? baseDeltaDeg / 3f : baseDeltaDeg;
+            if (Flow.Step == 4) SetDraftValue(3, delta, true);
+            else AdjustPreviewYaw(delta);
         }
 
         public void HandleDepthKey(float baseDelta)
         {
-            if (m_ToolSystem == null || m_ToolSystem.activeTool != this || !m_HasFocus || IsTextInputActive())
-                return;
-
-            var kb = Keyboard.current;
-            bool shift = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
-            float delta = shift ? baseDelta * 0.4f : baseDelta;
-
-            if (ActiveMode == DynamicBoardToolMode.SelectAndEdit &&
-                SelectedSign != Entity.Null && EntityManager.Exists(SelectedSign) &&
-                EntityManager.HasComponent<DynamicSignData>(SelectedSign))
-            {
-                var data = EntityManager.GetComponentData<DynamicSignData>(SelectedSign);
-                var tf = EntityManager.GetComponentData<Game.Objects.Transform>(SelectedSign);
-                data.NormalOffset += delta;
-                float3 fwd = math.mul(tf.m_Rotation, new float3(0f, 0f, 1f));
-                float3 n = data.Mount == MountType.Suspended
-                    ? math.normalizesafe(new float3(fwd.x, 0f, fwd.z), new float3(0f, 0f, 1f))
-                    : math.normalizesafe(data.SurfaceNormal, fwd);
-                tf.m_Position += n * delta;
-                EntityManager.SetComponentData(SelectedSign, data);
-                EntityManager.SetComponentData(SelectedSign, tf);
-                OnStateChanged?.Invoke();
-            }
-            else
-            {
-                AdjustPreviewNormal(delta);
-            }
+            if (!CanAdjust()) return;
+            float delta = Keyboard.current?.shiftKey.isPressed == true ? baseDelta * .4f : baseDelta;
+            if (Flow.Step == 4) SetDraftValue(2, delta, true);
+            else AdjustPreviewNormal(delta);
         }
 
         public void AdjustPreviewYaw(float deltaDegrees)
         {
-            bool isWallPreview =
-                (ActiveMode == DynamicBoardToolMode.PlaceInfoBoard && PlacementMountType == MountType.WallMounted && PlacementBoardSize != BoardSize.Totem) ||
-                (ActiveMode == DynamicBoardToolMode.MoveSelectedSign && SelectedSign != Entity.Null && EntityManager.Exists(SelectedSign) &&
-                 EntityManager.HasComponent<DynamicSignData>(SelectedSign) &&
-                 EntityManager.GetComponentData<DynamicSignData>(SelectedSign).Mount == MountType.WallMounted);
+            bool isWallPreview = PlacingKind == SignMode.TransitInfoBoard &&
+                PlacementMountType == MountType.WallMounted && PlacementBoardSize != BoardSize.Totem;
 
             bool isRoadSnappedStreet =
                 SnapToRoadEdge &&
@@ -575,9 +463,23 @@ namespace DynamicBoard.Systems
             OnStateChanged?.Invoke();
         }
 
+        internal bool HasPreviewOffsets
+        {
+            get
+            {
+                if (!Flow.Placing) return false;
+                bool wall = PlacingKind == SignMode.TransitInfoBoard && PlacementMountType == MountType.WallMounted &&
+                    PlacementBoardSize != BoardSize.Totem;
+                bool road = PlacingKind == SignMode.StreetFingerpost && SnapToRoadEdge;
+                float yaw = wall ? m_WallRelativeYawDegrees : road ? m_RoadRelativeYawDegrees : PreviewYawDegrees;
+                return BoardInput.HasPreviewOffsets(PreviewElevationOffset, wall ? PreviewNormalOffset : .03f,
+                    yaw, wall || road ? 0f : m_InitialWorldYaw);
+            }
+        }
+
         public void ResetPreviewOffsets()
         {
-            PreviewYawDegrees = 0f;
+            PreviewYawDegrees = m_InitialWorldYaw = 0f;
             m_WallRelativeYawDegrees = 0f;
             m_RoadRelativeYawDegrees = 0f;
             PreviewElevationOffset = 0f;
@@ -588,13 +490,8 @@ namespace DynamicBoard.Systems
             OnStateChanged?.Invoke();
         }
 
-        public void SelectSign(Entity sign)
+        private void SelectSign(Entity sign)
         {
-            if (sign != Entity.Null && (!EntityManager.Exists(sign) || !EntityManager.HasComponent<DynamicSignData>(sign)))
-            {
-                sign = Entity.Null;
-            }
-
             SelectedSign = sign;
             m_RenderSystem?.SetHighlightedEntity(sign);
             m_StreetSignSystem?.SetSelectedSign(
@@ -612,8 +509,9 @@ namespace DynamicBoard.Systems
                 m_StreetSignSystem.RemoveFromCache(SelectedSign);
                 m_TransitInfoSystem.RemoveFromCache(SelectedSign);
             }
-            SelectedSign = Entity.Null;
-            m_RenderSystem?.SetHighlightedEntity(Entity.Null);
+            Flow.Lost();
+            m_PausedDraft = null;
+            EnterStep();
             StatusHint = UiText.T("已删除标牌", "Sign deleted");
             OnStateChanged?.Invoke();
         }
@@ -646,7 +544,7 @@ namespace DynamicBoard.Systems
                         }
                         else
                         {
-                            ConfigureInfoBoardRaycast(data.Size, data.Mount);
+                            ConfigureInfoBoardRaycast(PlacementBoardSize, PlacementMountType);
                         }
                     }
                     else
@@ -684,38 +582,43 @@ namespace DynamicBoard.Systems
             applyMode = ApplyMode.None;
             LockWorldSelection();
 
+            if (!EnsureSelection()) return inputDeps;
+            Problem = "";
+            m_TargetHint = null;
             bool worldInputAllowed = IsWorldInputAllowed();
             SyncToolActions(worldInputAllowed);
+            // The UI consumes Back / Esc. A physical right click drives the map,
+            // even over the panel if it must first abort an active handle drag.
+            if (Mouse.current?.rightButton.wasPressedThisFrame == true)
+            {
+                if (worldInputAllowed || Dragging)
+                {
+                    StepBack();
+                    return inputDeps;
+                }
+                var input = InputManager.instance;
+                if (m_HasFocus && input != null && input.mouseOnScreen &&
+                    BoardFlow.RequestBack(EditorBlocked, PanelHover || input.mouseOverUI, IsTextInputActive(), Dragging))
+                {
+                    BackRequest++;
+                    OnStateChanged?.Invoke();
+                }
+            }
+            HandleShiftScrollRotation(worldInputAllowed);
+            HandleDirectPageUpDown();
             if (ActiveMode == DynamicBoardToolMode.FinePosition)
             {
                 UpdatePositionDraft(worldInputAllowed);
                 return inputDeps;
             }
-            HandleShiftScrollRotation(worldInputAllowed);
-            HandleDirectPageUpDown();
 
-            if (SelectedSign != Entity.Null && (!EntityManager.Exists(SelectedSign) || EntityManager.HasComponent<Deleted>(SelectedSign)))
+            if (!worldInputAllowed)
             {
-                SelectedSign = Entity.Null;
-                m_RenderSystem.SetHighlightedEntity(Entity.Null);
-            }
-
-            if (worldInputAllowed && cancelAction != null && cancelAction.WasPressedThisFrame())
-            {
-                if (ActiveMode == DynamicBoardToolMode.PickTargetBuilding ||
-                    ActiveMode == DynamicBoardToolMode.PickTransitTarget ||
-                    ActiveMode == DynamicBoardToolMode.MoveSelectedSign)
-                {
-                    SetMode(DynamicBoardToolMode.SelectAndEdit);
-                }
-                else
-                {
-                    DeactivateTool();
-                }
+                m_RejectedTarget = Entity.Null;
+                m_RenderSystem.SetPreviewState(default);
                 return inputDeps;
             }
-
-            bool leftClicked = worldInputAllowed && applyAction != null && applyAction.WasPressedThisFrame();
+            bool leftClicked = applyAction != null && applyAction.WasPressedThisFrame();
 
             switch (ActiveMode)
             {
@@ -740,7 +643,7 @@ namespace DynamicBoard.Systems
                     break;
 
                 case DynamicBoardToolMode.SelectAndEdit:
-                    UpdateSelectAndEdit(leftClicked, worldInputAllowed);
+                    if (Flow.PickingExisting) UpdateSelectAndEdit(leftClicked, worldInputAllowed);
                     break;
             }
 
@@ -844,18 +747,7 @@ namespace DynamicBoard.Systems
 
             if (shift)
             {
-                // DB-11: Identical 15° (normal) / 5° (Ctrl) step in BOTH preview AND selected edit modes!
-                float step = ctrl ? 5f : 15f;
-                if (ActiveMode == DynamicBoardToolMode.SelectAndEdit && SelectedSign != Entity.Null)
-                {
-                    HandleRotateKey(dir * step, allowShiftFineScale: false);
-                }
-                else if (ActiveMode == DynamicBoardToolMode.PlaceStreetFingerpost ||
-                         ActiveMode == DynamicBoardToolMode.PlaceInfoBoard ||
-                         ActiveMode == DynamicBoardToolMode.MoveSelectedSign)
-                {
-                    AdjustPreviewYaw(dir * step);
-                }
+                HandleRotateKey(dir * (ctrl ? 5f : 15f), allowShiftFineScale: false);
             }
             else if (alt)
             {
@@ -931,10 +823,8 @@ namespace DynamicBoard.Systems
             {
                 Entity sign = SpawnStreetFingerpost(pos, rot, actualMount, snappedRoadEdge, snappedCurveT);
                 Mod.log.Info($"Placed StreetFingerpost entity #{sign.Index} at {pos} (mount={actualMount}, roadEdge={snappedRoadEdge.Index})");
-                SelectSign(sign);
-                SetMode(DynamicBoardToolMode.SelectAndEdit);
-                StartFinePosition();
-                StatusHint = UiText.T("街牌已放置：拖动轴线微调后点确认；确认后可点「+ 拾取目标建筑物」添加指向臂", "Street sign placed: drag the handles, then confirm. After that, \"+ Pick target building\" adds arms");
+                Landed(sign, EntityManager.GetComponentData<DynamicSignData>(sign), pos, rot);
+                StatusHint = PointerHint;
             }
         }
 
@@ -955,7 +845,9 @@ namespace DynamicBoard.Systems
 
             if (!GetRaycastResult(out Entity hitEntity, out RaycastHit hit))
             {
-                if (requireUnderground) StatusHint = UiText.T("请指向地下设施表面，或关闭地下视图后向下调整高度", "Point at an underground surface, or leave underground view and lower the height");
+                StatusHint = Problem = requireUnderground
+                    ? UiText.T("请指向地下设施表面，或关闭地下视图后向下调整高度", "Point at an underground surface, or leave underground view and lower the height")
+                    : UiText.T("请指向能放置标牌的表面", "Point at a surface to place the sign");
                 return false;
             }
 
@@ -1057,6 +949,7 @@ namespace DynamicBoard.Systems
                 Active = true,
                 Mode = SignMode.TransitInfoBoard,
                 Size = PlacementBoardSize,
+                WallWidthCm = PlacementWallWidthCm,
                 Mount = actualMount,
                 StreetArmShape = pendingBoardStyle.StreetArmShape,
                 PanelShape = pendingBoardStyle.PanelShape,
@@ -1081,12 +974,8 @@ namespace DynamicBoard.Systems
                 Entity attachedStation = m_TransitInfoSystem.ResolveStationRoot(attachedBuilding);
                 Entity board = SpawnTransitInfoBoard(pos, rot, normal, attachedBuilding, attachedStation, actualMount, searchRadius);
                 Mod.log.Info($"Placed TransitInfoBoard entity #{board.Index} at {pos} (size={PlacementBoardSize}, mount={actualMount}, attachedStation={attachedStation.Index}, underground={requireUnderground}, snap={snapDetail})");
-                SelectSign(board);
-                SetMode(DynamicBoardToolMode.SelectAndEdit);
-                StartFinePosition();
-                StatusHint = attachedStation != Entity.Null
-                    ? UiText.T("信息板已放置并绑定附着车站：拖动轴线微调后点确认", "Info board placed and linked to this station: drag the handles, then confirm")
-                    : UiText.T("信息板已放置：拖动轴线微调后点确认，再选择车站或站台", "Info board placed: drag the handles, confirm, then pick stations or stops");
+                Landed(board, EntityManager.GetComponentData<DynamicSignData>(board), pos, rot);
+                StatusHint = PointerHint;
             }
         }
 
@@ -1120,7 +1009,7 @@ namespace DynamicBoard.Systems
                     Mode = SignMode.StreetFingerpost,
                     Size = BoardSize.Medium,
                     Mount = actualMount,
-                    StreetArmShape = moveStyle.StreetArmShape,
+                    StreetArmShape = MovingStreetShape,
                     PanelShape = moveStyle.PanelShape,
                     ShowFrame = moveStyle.ShowFrame != 0,
                     StandStyle = moveStyle.StandStyle,
@@ -1139,11 +1028,16 @@ namespace DynamicBoard.Systems
                     data.RoadEdge = snappedRoadEdge;
                     data.RoadCurvePosition = snappedCurveT;
                     data.SupportExtension = 0f;
-                    BeginPositionDraft(data, pos, rot);
+                    Landed(SelectedSign, data, pos, rot);
                 }
             }
             else
             {
+                // The strip changes the proposed housing. Apply it only to this
+                // candidate until the map click confirms the move.
+                data.Size = PlacementBoardSize;
+                data.WallWidthCm = PlacementWallWidthCm;
+                data.Mount = PlacementMountType;
                 if (!ComputeInfoBoardPlacement(
                         data.Size, data.Mount, moveStyle.ShowFrame != 0,
                         out float3 pos, out quaternion rot, out float3 normal,
@@ -1158,6 +1052,7 @@ namespace DynamicBoard.Systems
                     Active = true,
                     Mode = SignMode.TransitInfoBoard,
                     Size = data.Size,
+                    WallWidthCm = data.WallWidthCm,
                     Mount = actualMount,
                     StreetArmShape = moveStyle.StreetArmShape,
                     PanelShape = moveStyle.PanelShape,
@@ -1178,13 +1073,14 @@ namespace DynamicBoard.Systems
                 if (leftClicked)
                 {
                     data.Mount = actualMount;
+                    data.WallWidthCm = data.EffectiveWidth;
                     data.NormalOffset = PreviewNormalOffset;
                     data.ElevationOffset = PreviewElevationOffset;
                     data.ManualYaw = actualMount == MountType.WallMounted ? m_WallRelativeYawDegrees : PreviewYawDegrees;
                     data.SurfaceNormal = normal;
                     data.AttachedBuilding = attachedBuilding;
                     data.SupportExtension = 0f;
-                    BeginPositionDraft(data, pos, rot);
+                    Landed(SelectedSign, data, pos, rot);
                 }
             }
         }
@@ -1262,13 +1158,16 @@ namespace DynamicBoard.Systems
             rot = quaternion.identity;
             normal = new float3(0f, 0f, 1f);
             attachedBuilding = Entity.Null;
+            m_InfoAligned = false;
             actualMount = size == BoardSize.Totem ? MountType.Freestanding : requestedMount;
             snapDetail = string.Empty;
 
             if (!GetRaycastResult(out Entity hitEntity, out RaycastHit hit) &&
                 !(requireUnderground && TryBuriedStation(out hitEntity, out hit)))
             {
-                if (requireUnderground) StatusHint = UiText.T("请指向地下设施表面，或关闭地下视图后向下调整高度", "Point at an underground surface, or leave underground view and lower the height");
+                StatusHint = Problem = requireUnderground
+                    ? UiText.T("请指向地下设施表面，或关闭地下视图后向下调整高度", "Point at an underground surface, or leave underground view and lower the height")
+                    : UiText.T("请指向能放置标牌的表面", "Point at a surface to place the sign");
                 return false;
             }
 
@@ -1294,6 +1193,7 @@ namespace DynamicBoard.Systems
                 float yawRad = ResolveAlignedGroundYaw(lockedYawRad, hitEntity, hit, attachedBuilding, out bool aligned);
                 rot = quaternion.RotateY(yawRad);
 
+                m_InfoAligned = hasDownwardCeilingNormal || aligned;
                 if (hasDownwardCeilingNormal)
                 {
                     // Directly hang suspension rod flanges flush against the underside of a flat or sloped canopy/ceiling!
@@ -1322,6 +1222,7 @@ namespace DynamicBoard.Systems
 
             if (actualMount == MountType.WallMounted)
             {
+                m_InfoAligned = hasVerticalWallNormal;
                 if (hasVerticalWallNormal)
                 {
                     horizNormal = math.normalize(horizNormal);
@@ -1377,7 +1278,7 @@ namespace DynamicBoard.Systems
                             pos = center + side * (math.dot(pos - center, side) < 0f ? -halfWidth : halfWidth);
                             floorY = center.y;
                             fallbackDir = cam != null && math.dot(side, (float3)cam.transform.position - pos) < 0f ? -side : side;
-                            alignedRail = true;
+                            m_InfoAligned = alignedRail = true;
                         }
                     }
                     // Keep oversized boards just above rail level instead of scaling the mounting clearance.
@@ -1424,6 +1325,7 @@ namespace DynamicBoard.Systems
                 // Face across sidewalk (perpendicular to road)
                 float3 faceRoad = -right * sideSign;
                 standYawRad = math.atan2(faceRoad.x, faceRoad.z);
+                m_InfoAligned = true;
                 snapDetail = UiText.T("立柱·已吸附道路边缘", "Post · Snapped to road edge");
             }
             else
@@ -1444,6 +1346,7 @@ namespace DynamicBoard.Systems
                 pos.y += PreviewElevationOffset;
             }
 
+            m_InfoAligned |= standAligned;
             rot = quaternion.RotateY(standYawRad);
             normal = math.mul(rot, new float3(0f, 0f, 1f));
             return true;
@@ -1551,6 +1454,30 @@ namespace DynamicBoard.Systems
             return axisYawRad + snappedRel;
         }
 
+        private Entity m_RejectedTarget;
+        private string m_RejectReason;
+        private string m_TargetHint;
+        // Only a valid hit this frame may replace the default step hint. Keep
+        // click errors visible and unrelated status messages off the pointer.
+        internal string PointerHint => Flow.Step == 3 && Problem.Length == 0 && m_TargetHint != null
+            ? m_TargetHint : Flow.Hint(PlacingKind == SignMode.TransitInfoBoard, Problem);
+
+        // A duplicate or full list is reported only after a click. Keep it readable
+        // while hovering that target and clear it as soon as the cursor leaves.
+        private void HoverTarget(Entity target)
+        {
+            if (target != Entity.Null && target == m_RejectedTarget) Problem = m_RejectReason;
+            else m_RejectedTarget = Entity.Null;
+        }
+
+        private void TargetResult(Entity target, bool added, string reason)
+        {
+            m_RejectedTarget = added ? Entity.Null : target;
+            m_RejectReason = Problem = added ? "" : reason ?? "";
+            StatusHint = PointerHint;
+            OnStateChanged?.Invoke();
+        }
+
         private void UpdatePickTargetBuilding(bool leftClicked)
         {
             m_RenderSystem.SetPreviewState(default);
@@ -1563,14 +1490,16 @@ namespace DynamicBoard.Systems
 
             if (!GetRaycastResult(out Entity hitEntity, out _))
             {
-                StatusHint = UiText.T("请点击 1km 内的目标建筑物（右键返回）", "Click a target building within 1 km (right-click to go back)");
+                HoverTarget(Entity.Null);
+                StatusHint = "";
                 return;
             }
 
             Entity building = ResolveRootBuilding(hitEntity);
             if (building == Entity.Null)
             {
-                StatusHint = UiText.T("请指向建筑物（右键返回）", "Point at a building (right-click to go back)");
+                HoverTarget(Entity.Null);
+                StatusHint = Problem = UiText.T("请指向 1 km 内的建筑物", "Point at a building within 1 km");
                 return;
             }
 
@@ -1599,38 +1528,18 @@ namespace DynamicBoard.Systems
 
             if (!withinRange)
             {
-                StatusHint = UiText.F("[{0}] 直线距离 {1}，超出 1km 上限", "[{0}] is {1} away, over the 1 km limit", bldgName, straightLabel);
+                HoverTarget(Entity.Null);
+                StatusHint = Problem = UiText.F("[{0}] 直线距离 {1}，超出 1km 上限", "[{0}] is {1} away, over the 1 km limit", bldgName, straightLabel);
                 return;
             }
 
-            StatusHint = UiText.F("左键添加指向：[{0}] · 直线 {1}（添加后自动算沿路距离 · 右键完成）", "Click to add [{0}] · Direct {1} (road distance is computed after adding · right-click to finish)", bldgName, straightLabel);
-
+            m_TargetHint = Flow.Hint(false, Problem, bldgName, straightLabel);
+            HoverTarget(building);
+            StatusHint = PointerHint;
             if (leftClicked)
             {
-                if (m_StreetSignSystem.TryAddTargetBuilding(SelectedSign, building, out string err))
-                {
-                    string distDetail = UiText.F("直线 {0}", "Direct {0}", straightLabel);
-                    if (m_StreetSignSystem.TryGetResolvedArms(SelectedSign, out List<ResolvedFingerpostArm> resolvedArms))
-                    {
-                        for (int i = resolvedArms.Count - 1; i >= 0; i--)
-                        {
-                            if (resolvedArms[i].TargetEntity == building)
-                            {
-                                distDetail = resolvedArms[i].IsRoadDistance
-                                    ? UiText.F("沿路 {0} / 直线 {1}", "Road {0} / Direct {1}", resolvedArms[i].DistanceText, resolvedArms[i].StraightDistanceText)
-                                    : UiText.F("直线 {0}", "Direct {0}", resolvedArms[i].StraightDistanceText);
-                                break;
-                            }
-                        }
-                    }
-                    StatusHint = UiText.F("已添加 [{0}]（{1}）！可继续点选或右键结束", "Added [{0}] ({1})! Pick more, or right-click to finish", bldgName, distDetail);
-                    OnStateChanged?.Invoke();
-                }
-                else
-                {
-                    StatusHint = err;
-                    OnStateChanged?.Invoke();
-                }
+                bool added = m_StreetSignSystem.TryAddTargetBuilding(SelectedSign, building, out string error);
+                TargetResult(building, added, error);
             }
         }
 
@@ -1646,7 +1555,8 @@ namespace DynamicBoard.Systems
 
             if (!GetRaycastResult(out Entity hitEntity, out _))
             {
-                StatusHint = UiText.T("请指向要绑定的公交站、电车站、火车站或地铁站（右键返回）", "Point at a bus, tram, train or metro stop to link (right-click to go back)");
+                HoverTarget(Entity.Null);
+                StatusHint = "";
                 return;
             }
 
@@ -1655,26 +1565,20 @@ namespace DynamicBoard.Systems
                 : SupportedTransportMask.All;
 
             if (!m_TransitInfoSystem.TryResolvePickableTransitEntity(
-                    hitEntity, mask, out Entity target, out string name, out string kind, out int routeCount))
+                    hitEntity, mask, out Entity target, out string displayName, out string kindLabel, out int routeCount))
             {
-                StatusHint = UiText.T("未命中有效站台或所属车站（请检查交通类型过滤，或从附近列表绑定 · 右键返回）", "No valid platform or station here (check transit filters or use the nearby list · right-click to go back)");
+                HoverTarget(Entity.Null);
+                StatusHint = Problem = UiText.T("此处没有匹配的站点，请检查交通类型。", "No matching stop here. Check transport types.");
                 return;
             }
 
-            StatusHint = UiText.F("左键绑定：[{0}] ({1} · {2} 条线路) · 右键完成", "Click to link [{0}] ({1} · lines: {2}) · Right-click to finish", name, kind, routeCount);
-
+            m_TargetHint = Flow.Hint(true, Problem, displayName, kindLabel, routeCount);
+            HoverTarget(target);
+            StatusHint = PointerHint;
             if (leftClicked)
             {
-                if (m_TransitInfoSystem.TryAddManualTransitTarget(SelectedSign, target, out string err))
-                {
-                    StatusHint = UiText.F("已绑定 [{0}] ({1})！可继续点选其他站台，或右键完成", "Linked [{0}] ({1})! Pick more platforms, or right-click to finish", name, kind);
-                    OnStateChanged?.Invoke();
-                }
-                else
-                {
-                    StatusHint = err;
-                    OnStateChanged?.Invoke();
-                }
+                bool added = m_TransitInfoSystem.TryAddManualTransitTarget(SelectedSign, target, out string error);
+                TargetResult(target, added, error);
             }
         }
 
@@ -1687,7 +1591,7 @@ namespace DynamicBoard.Systems
 
             if (leftClicked && hovered != Entity.Null)
             {
-                SelectSign(hovered);
+                ChooseSign(hovered);
                 StatusHint = UiText.T("已选中标牌，可在面板自定义字体、颜色、PNG背景及内容", "Sign selected. Customize fonts, colors, PNG background and content in the panel");
             }
         }
@@ -1750,7 +1654,9 @@ namespace DynamicBoard.Systems
                             : SignStyleData.CreateInfoBoardMinimalistDefault();
                         BoardMeshSet set = m_RenderSystem.GetOrCreateBoardMeshes(
                             data.Size, data.Mount, st.PanelShape, st.ShowFrame != 0, st.StandStyle);
-                        localBounds = new Bounds(set.BoundsCenter, set.BoundsSize + new Vector3(0.25f, 0.25f, 0.35f));
+                        var faceScale = MinimalistMeshBuilder.FaceScale(data.Size, data.EffectiveWidth);
+                        localBounds = new Bounds(Vector3.Scale(set.BoundsCenter, faceScale),
+                            Vector3.Scale(set.BoundsSize, faceScale) + new Vector3(0.25f, 0.25f, 0.35f));
                     }
 
                     float3 center = tf.m_Position + math.rotate(tf.m_Rotation, (float3)localBounds.center);
@@ -1828,6 +1734,7 @@ namespace DynamicBoard.Systems
 
             MountType normalizedMount = SignLogicHelpers.NormalizeMountForSize(PlacementBoardSize, mount);
             var data = DynamicSignData.CreateInfoBoardDefault(PlacementBoardSize, normalizedMount);
+            data.WallWidthCm = DynamicSignData.ValidWidth(data.Mode, data.Size, normalizedMount, PlacementWallWidthCm);
             data.NormalOffset = PreviewNormalOffset;
             data.ElevationOffset = PreviewElevationOffset;
             data.ManualYaw = normalizedMount == MountType.WallMounted ? m_WallRelativeYawDegrees : PreviewYawDegrees;
@@ -1879,7 +1786,7 @@ namespace DynamicBoard.Systems
         /// <summary>Drops the current hint so it is rebuilt in the new panel language.</summary>
         public void ResetStatusHint() => StatusHint = GetDefaultHintForMode(ActiveMode);
 
-        private static string GetDefaultHintForMode(DynamicBoardToolMode mode)
+        private string GetDefaultHintForMode(DynamicBoardToolMode mode)
         {
             switch (mode)
             {
@@ -1892,7 +1799,7 @@ namespace DynamicBoard.Systems
                 case DynamicBoardToolMode.PickTransitTarget:
                     return UiText.T("左键点击要绑定的公交站、电车站、火车站或地铁站（右键返回）", "Click the bus, tram, train or metro stop to link (right-click to go back)");
                 case DynamicBoardToolMode.MoveSelectedSign:
-                    return UiText.T("指向新位置，吸附后可微调再固定", "Point at a new spot; fine-tune after snapping, then confirm");
+                    return Flow.Hint(PlacingKind == SignMode.TransitInfoBoard, "");
                 default:
                     return ""; // the panel shows its own idle text
             }

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "name": "站台 · 绿线",
+  "style": {
+    "LayoutPreset": 5,
+    "PanelLayout": "P:0,0,20,4;0,4,20,16;-;-",
+    "HeaderSubtitle": "往市中心",
+    "HeaderBgColor": "#09644D",
+    "BackgroundColor": "#0D1917",
+    "PrimaryTextColor": "#FFFFFF",
+    "AccentColor": "#84E6BC",
+    "TextScale": 115,
+    "TextFlags": 1,
+    "OverflowMode": 2,
+    "EnableScrollZone": false,
+    "ShowFrame": true
+  }
+}

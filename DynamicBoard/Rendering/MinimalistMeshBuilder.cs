@@ -400,6 +400,14 @@ namespace DynamicBoard.Rendering
             return TopArmY - tierIndex * ArmTierSpacing;
         }
 
+        // Scale X/Y only. The back plate stays at the same depth relative to the wall.
+        public static Vector3 FaceScale(BoardSize size, int widthCm)
+        {
+            if (widthCm == 0 || size == BoardSize.Totem) return Vector3.one;
+            float factor = widthCm / (100f * GetBoardDimensions(size).x);
+            return new Vector3(factor, factor, 1f);
+        }
+
         public static Vector2 GetBoardDimensions(BoardSize size)
         {
             switch (SignLogicHelpers.BoardLayoutSize(size))

@@ -1,4 +1,4 @@
-﻿# Offline packaging only. Pass a freshly built, isolated Release deployment.
+# Offline packaging only. Pass a freshly built, isolated Release deployment.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Stage,
@@ -18,6 +18,9 @@ $assembly = [Reflection.AssemblyName]::GetAssemblyName("$src/DynamicBoard.dll")
 if ($assembly.Name -cne 'DynamicBoard' -or $assembly.Version.ToString(3) -cne $v) { throw 'Unexpected assembly' }
 $files = 'DynamicBoard.dll','DynamicBoard_win_x86_64.dll','StbTrueTypeSharp.dll',
          'DynamicBoard.css','DynamicBoard.mjs','DynamicBoard.mjs.LICENSE.txt'
+$icons = @(Get-ChildItem "$project/UI/build/images" -File -Filter '*.svg' | Sort-Object Name)
+if (!$icons.Count) { throw 'Missing UI icons' }
+$files += @($icons | ForEach-Object { "images/$($_.Name)" })
 foreach ($f in $files) {
     $bytes = [IO.File]::ReadAllBytes((Join-Path $src $f))
     $ascii = [Text.Encoding]::ASCII.GetString($bytes)
@@ -28,14 +31,16 @@ foreach ($f in $files) {
             $text.Contains((Resolve-Path $project).Path)) { throw "Local or diagnostic content in $f" }
     }
 }
-New-Item -ItemType Directory -Path "$out/Content","$out/Properties" | Out-Null
-foreach ($f in $files) { Copy-Item -LiteralPath "$src/$f" -Destination "$out/Content" }
-foreach ($f in 'Thumbnail.png','Thumbnail.jpg','PublishConfiguration.xml','styles-1.1.jpg','station.png','layout.png','palette.png','resources.png','clock-en.png','frame-en.png') {
-    Copy-Item -LiteralPath "$project/Properties/$f" -Destination "$out/Properties"
+New-Item -ItemType Directory -Path "$out/Content/images","$out/Properties" -Force | Out-Null
+foreach ($f in $files) { Copy-Item -LiteralPath "$src/$f" -Destination "$out/Content/$f" }
+[xml]$meta = Get-Content "$project/Properties/PublishConfiguration.xml" -Raw
+$media = @('Properties/PublishConfiguration.xml',$meta.Publish.Thumbnail.Value) + @($meta.Publish.Screenshot | ForEach-Object { $_.Value })
+foreach ($f in $media) {
+    if ($f -cnotmatch '^Properties/[a-zA-Z0-9_.-]+\.(png|jpg|xml)$') { throw "Bad release filename: $f" }
+    Copy-Item -LiteralPath "$project/$f" -Destination "$out/$f"
 }
-$entries = @(Get-ChildItem -LiteralPath "$out/Content" -File | Sort-Object Name)
-$entries | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName).Hash)  $($_.Name)" } |
-    Set-Content -LiteralPath "$out/files.sha256" -Encoding ascii
-Compress-Archive -LiteralPath $entries.FullName -DestinationPath $zip
+$files | ForEach-Object { "$((Get-FileHash -LiteralPath "$out/Content/$_").Hash)  $_" } |
+    Set-Content -LiteralPath "$out/files.sha256" -Encoding utf8NoBOM
+[IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path "$out/Content").Path, [IO.Path]::GetFullPath($zip), [IO.Compression.CompressionLevel]::Optimal, $false)
 & "$PSScriptRoot/Check-Candidate.ps1" -WindowsRelease -Package $zip -Manifest "$out/files.sha256" -AssetRoot $out -Configuration "$out/Properties/PublishConfiguration.xml"
-"$((Get-FileHash -LiteralPath $zip).Hash)  $(Split-Path $zip -Leaf)" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
+"$((Get-FileHash -LiteralPath $zip).Hash)  $(Split-Path $zip -Leaf)" | Set-Content -LiteralPath "$zip.sha256" -Encoding utf8NoBOM

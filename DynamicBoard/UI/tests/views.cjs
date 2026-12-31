@@ -1,0 +1,11 @@
+require("./layout.cjs")([
+ ...[4,5,6,7,8].map(detail=>({step:3,tab:"stops",size:detail===4?3:1,onlyBoard:true,detail,label:"detail"+detail})),
+ {step:3,tab:"playback",poster:true,onlyBoard:true,label:"poster"},
+ {step:2,existing:true,label:"pick"},{step:1,help:true,label:"help"},{step:3,placed:true,mount:1,onlyBoard:true,label:"wall"},
+ {step:3,mount:3,onlyBoard:true,label:"hanging"},{step:3,size:3,onlyBoard:true,label:"tall"},{step:3,many:true,label:"pages"},
+ {step:1,gone:true,label:"gone"},{step:2,offset:true,editing:true,label:"move"},
+ {step:4,editing:true,mount:1,label:"edit"},{step:3,editing:true,label:"edit"},
+ {step:3,save:true,label:"save"},{step:3,remove:true,label:"confirm"},{step:3,empty:true,label:"empty"},
+ {step:3,tab:"style",classic:true,label:"classic"},{step:3,tab:"presets",many:true,custom:true,label:"custom"},
+ {step:3,tab:"presets",many:true,custom:true,maintenance:true,label:"replace"}
+]);

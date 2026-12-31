@@ -28,16 +28,24 @@
     <Compile Include="..\DynamicBoard\Components\InfoBoardBinding.cs" Link="Prod\InfoBoardBinding.cs" />
     <Compile Include="..\DynamicBoard\Components\StreetSignTarget.cs" Link="Prod\StreetSignTarget.cs" />
     <Compile Include="..\DynamicBoard\Core\SignLogicHelpers.cs" Link="Prod\SignLogicHelpers.cs" />
+    <Compile Include="..\DynamicBoard\Core\BoardFlow.cs" Link="Prod\BoardFlow.cs" />
+    <Compile Include="..\DynamicBoard\Core\BoardSelection.cs" Link="Prod\BoardSelection.cs" />
+    <Compile Include="..\DynamicBoard\Systems\BoardSteps.cs" Link="Prod\BoardSteps.cs" />
+    <Compile Include="..\DynamicBoard\Systems\SignCheckpoint.cs" Link="Prod\SignCheckpoint.cs" />
     <Compile Include="..\DynamicBoard\Core\BoardText.cs" Link="Prod\BoardText.cs" />
     <Compile Include="..\DynamicBoard\Core\UiText.cs" Link="Prod\UiText.cs" />
     <Compile Include="..\DynamicBoard\Core\UiTextTable.cs" Link="Prod\UiTextTable.cs" />
     <Compile Include="..\DynamicBoard\Rendering\ModDataPaths.cs" Link="Prod\ModDataPaths.cs" />
+    <Compile Include="..\DynamicBoard\Rendering\BoardTemplate.cs" Link="Prod\BoardTemplate.cs" />
     <Compile Include="..\DynamicBoard\Rendering\SignPresetManager.cs" Link="Prod\SignPresetManager.cs" />
     <Compile Include="..\DynamicBoard\Rendering\FontAssetManager.cs" Link="Prod\FontAssetManager.cs" />
     <Compile Include="..\DynamicBoard\Rendering\MinimalistMeshBuilder.cs" Link="Prod\MinimalistMeshBuilder.cs" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Unity ships a delay-signed binary. Run desktop CLR tests with its signed NuGet counterpart. -->
+    <EmbeddedResource Include="..\Docs\Templates-v1\Examples\*.json" LogicalName="Example.%(Filename).json" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
     <Reference Include="Colossal.Core">
       <HintPath>$(CSII_MANAGEDPATH)\Colossal.Core.dll</HintPath>
     </Reference>

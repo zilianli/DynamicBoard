@@ -770,7 +770,7 @@ namespace DynamicBoard.Systems
             error = null;
             if (!IsAliveEntity(boardEntity) || !EntityManager.HasBuffer<InfoBoardStopFilter>(boardEntity))
             {
-                error = UiText.T("未选中有效的信息板", "No valid info board selected");
+                error = UiText.T("未选中有效的信息牌", "No valid info board selected");
                 return false;
             }
 

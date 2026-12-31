@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "name": "暮色 · 线路与海报",
+  "style": {
+    "LayoutPreset": 1,
+    "HeaderSubtitle": "夜间服务",
+    "BackgroundColor": "#1A1627",
+    "HeaderBgColor": "#51386F",
+    "AccentColor": "#FFCE78",
+    "PrimaryTextColor": "#FFF7EE",
+    "PlaybackMode": 1,
+    "PageSpeed": 2,
+    "Poster1": "末班车提醒|请留意换乘时间",
+    "Poster2": "Night service|Check your connection",
+    "ScrollNoticeText": "夜间出行请注意安全",
+    "EnableScrollZone": true,
+    "Pattern": 4,
+    "TextAlign": 2
+  }
+}

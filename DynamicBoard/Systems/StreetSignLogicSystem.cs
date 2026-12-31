@@ -452,6 +452,20 @@ namespace DynamicBoard.Systems
             ForceRefreshSign(signEntity);
         }
 
+        public bool SetTargetDirectionMode(Entity signEntity, int index, int mode)
+        {
+            if (!EntityManager.Exists(signEntity) || !EntityManager.HasBuffer<StreetSignTarget>(signEntity))
+                return false;
+
+            var buffer = EntityManager.GetBuffer<StreetSignTarget>(signEntity);
+            if (index < 0 || index >= buffer.Length) return false;
+            var item = buffer[index];
+            if (!BoardInput.TrySetDirection(ref item, mode)) return false;
+            buffer[index] = item;
+            ForceRefreshSign(signEntity);
+            return true;
+        }
+
         public void SetTargetCustomLabel(Entity signEntity, int index, string customLabel)
         {
             if (!EntityManager.Exists(signEntity) || !EntityManager.HasBuffer<StreetSignTarget>(signEntity))

@@ -1,0 +1,55 @@
+.field {
+  position:relative;height:28rem;min-width:0;
+  > input {width:100%;}
+  > [data-field-hint] {
+    position:absolute;top:0;left:9rem;right:9rem;
+    height:28rem;line-height:28rem;white-space:nowrap;
+    color:#9DB2C0;pointer-events:none;
+  }
+}
+.palette,.arm,.station,.route,.errorTools {
+  display:flex;flex-direction:row;align-items:center;height:28rem;min-width:0;
+  > * + * {margin-left:8rem;}
+}
+.palette.palette > button {
+  flex:1 1 24rem;
+  padding:1rem;
+  &[aria-pressed="true"] {padding:0;}
+  > span {width:100%;height:100%;border-radius:2rem;pointer-events:none;}
+}
+.errorTools {
+  justify-content:space-between;
+  button {width:28rem;}
+}
+.arm,.station,.route {
+  [data-name]{flex:1 1 0;min-width:0;text-align:left;white-space:nowrap;}
+  [data-distance]{flex:0 0 82rem;text-align:left;}
+}
+.arm {
+  > button {width:36rem;}
+  button.name {
+    flex:1 1 0;text-align:left;justify-content:flex-start;
+    // 5rem button inset + 59rem puts the text on the rename input's edge.
+    > span:first-child {flex:0 0 59rem;text-align:center;}
+  }
+}
+.listTitle.listTitle {height:28rem;}
+.pager button {width:28rem;}
+.station {
+  border-radius:4rem;background-color:rgba(18,31,44,.55);padding-left:8rem;
+  > span:first-child {flex:0 0 78rem;}
+  > button {width:94rem;}
+}
+button.route {
+  width:100%;justify-content:flex-start;text-align:left;
+  .code {flex:0 0 98rem;border-left:4rem solid transparent;padding-left:8rem;}
+  > span:last-child {flex:0 0 116rem;}
+}
+// On a 5:4 viewport reserve the name column by tightening fixed widths.
+[data-compact="true"] {
+  .arm > button {width:30rem;}
+  .station > span:first-child {flex-basis:68rem;}
+  .station > button {width:90rem;}
+  button.route .code {flex-basis:92rem;}
+  button.route > span:last-child {flex-basis:112rem;}
+}

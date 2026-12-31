@@ -1,0 +1,14 @@
+.moves.moves {
+  flex:0 0 485rem;
+  padding-right:12rem;margin-right:12rem;
+  border-right:1rem solid rgba(153,211,233,.22);
+  [data-small-height="true"] & {border-right-width:1px;}
+}
+.axis {
+  > span {width:56rem;}
+  > button {width:68rem;}
+}
+.measure {
+  width:104rem;
+  > input, > [data-field-hint] {text-align:center;}
+}

@@ -1,0 +1,66 @@
+// Only flex rows/columns, simple borders and rectangular overflow clips.
+.cover {
+  width:100%;flex:1 1 0%;min-height:0;min-width:0;
+  display:flex;flex-direction:column;overflow:hidden;border-radius:3rem;
+  font-size:12rem;font-weight:600;line-height:14rem;white-space:nowrap;
+  pointer-events:none;
+  * {pointer-events:none;min-width:0;min-height:0;}
+  &[data-large="true"] {border-radius:0;}
+}
+.row,.head,.notice,.lane,.group,.stop,.track,.split {
+  display:flex;flex-direction:row;align-items:center;
+}
+.col,.face,.body,.post,.stack {
+  display:flex;flex-direction:column;
+}
+.face,.body,.fill,.stop {flex:1 1 0%;min-width:0;min-height:0;}
+.face,.split {width:100%;height:100%;}
+.split > .face + .face {border-left:2rem solid #F0FBFF;}
+.head,.notice,.tag,.chip,.dot,.gap,.label {flex-shrink:0;}
+.head,.notice,.lane {justify-content:flex-start;}
+.lane {flex:1 1 0%;}
+.tag,.chip {display:flex;align-items:center;justify-content:center;font-weight:bold;}
+.track {width:100%;}
+.dot {border-radius:50%;}
+.label {font-weight:bold;}
+// Gameface ignores auto margins even on empty divs. Shrink the left band first.
+.spacer {flex:1 0 6rem;min-width:6rem;}
+.band {display:flex;flex-shrink:1;min-width:0;border-radius:6rem;}
+.spacer + .band {flex-shrink:0;}
+.stop {justify-content:center;}
+.post {
+  position:relative;justify-content:center;background-color:#41566A;
+  width:100%;height:100%;
+}
+.pole {position:absolute;top:0;bottom:0;left:50%;margin-left:-3rem;width:6rem;background-color:#1E2A36;}
+.branch {display:flex;flex-direction:row;position:relative;margin:0 4%;}
+.branch + .branch {margin-top:5rem;}
+.branch > .arm {width:50%;}
+.arm {
+  display:flex;flex-direction:row;align-items:center;
+  width:100%;min-width:0;flex-shrink:0;
+}
+.plank {
+  height:100%;flex:1 1 0%;display:flex;flex-direction:row;align-items:center;
+  min-width:0;border:2rem solid;padding:0 8rem;
+  > img {height:100%;width:100%;}
+}
+.tip {position:relative;flex-shrink:0;height:100%;overflow:hidden;}
+.tip > div {position:absolute;transform:rotate(45deg);border-style:solid;}
+.stack {flex:1 1 0%;align-items:center;min-width:0;}
+.rule {width:100%;height:2rem;flex-shrink:0;margin:3rem 0;}
+.previewArms {
+  display:flex;flex-direction:column;justify-content:center;height:100%;width:100%;
+  > * + * {margin-top:5rem;}
+  .plank {font-size:16rem;font-weight:600;line-height:23rem;}
+  .mark {margin-right:6rem;}
+  .distance {font-size:12rem;line-height:16rem;flex-shrink:0;}
+  .stack {
+    .line {width:100%;text-align:center;border-bottom:1rem solid;font-size:13rem;line-height:17rem;}
+  }
+  button:hover .plank,button:hover .tip > div {border-color:#4AC0F0 !important;}
+}
+.previewBoard {
+  display:flex;flex-direction:column;overflow:hidden;align-self:center;
+  margin:auto;width:100%;height:100%;
+}

@@ -41,14 +41,15 @@ namespace DynamicBoard.Systems
             m_DraftData.Mount == MountType.Suspended ? SlopeRise - m_Delta.y : m_Delta.y);
         private float SlopeRise => m_AnchorSlope * math.dot(m_DraftData.SurfaceNormal.xz, m_Delta.xz);
 
-        private bool ValidSign(Entity e) => e != Entity.Null && EntityManager.HasComponent<DynamicSignData>(e)
-            && !EntityManager.HasComponent<Deleted>(e) && EntityManager.HasComponent<Game.Objects.Transform>(e);
-
-        public void StartFinePosition()
+        internal bool ValidSign(Entity e)
         {
-            if (ActiveMode != DynamicBoardToolMode.SelectAndEdit || !ValidSign(SelectedSign)) return;
-            var tf = EntityManager.GetComponentData<Game.Objects.Transform>(SelectedSign);
-            BeginPositionDraft(EntityManager.GetComponentData<DynamicSignData>(SelectedSign), tf.m_Position, tf.m_Rotation);
+            if (e == Entity.Null || !EntityManager.Exists(e) || EntityManager.HasComponent<Deleted>(e) ||
+                !EntityManager.HasComponent<DynamicSignData>(e) || !EntityManager.HasComponent<SignStyleData>(e) ||
+                !EntityManager.HasComponent<Game.Objects.Transform>(e)) return false;
+            return EntityManager.GetComponentData<DynamicSignData>(e).Mode == SignMode.StreetFingerpost
+                ? EntityManager.HasBuffer<StreetSignTarget>(e)
+                : EntityManager.HasComponent<InfoBoardBinding>(e) && EntityManager.HasBuffer<InfoBoardStopFilter>(e)
+                    && EntityManager.HasBuffer<InfoBoardRouteOverride>(e);
         }
 
         private void BeginPositionDraft(DynamicSignData data, float3 pos, quaternion rot)
@@ -94,6 +95,7 @@ namespace DynamicBoard.Systems
             m_AxisButton?.Disable();
             m_PressPending = m_ReleasePending = false;
             m_DraftEntity = Entity.Null;
+            m_HoverAxis = -1;
             DraftValues = "[]";
             m_DragAxis = -1;
             HoldSupport = false;
@@ -148,35 +150,13 @@ namespace DynamicBoard.Systems
             var style = EntityManager.GetComponentData<SignStyleData>(m_DraftEntity);
             m_RenderSystem.SetPreviewState(new PlacementPreviewState
             {
-                Active = true, IsValid = true, Mode = d.Mode, Mount = d.Mount, Size = d.Size,
+                Active = true, IsValid = true, Mode = d.Mode, Mount = d.Mount, Size = d.Size, WallWidthCm = d.EffectiveWidth,
                 Position = m_Anchor + m_Delta, Rotation = m_DraftRotation, SurfaceNormal = d.SurfaceNormal,
                 StreetArmShape = style.StreetArmShape, PanelShape = style.PanelShape,
                 ShowFrame = style.ShowFrame != 0, StandStyle = style.StandStyle, SupportExtension = Extension
             });
-            DraftValues = System.FormattableString.Invariant($"[{m_Delta.x:0.00},{m_Delta.y:0.00},{m_Delta.z:0.00},{m_YawDelta:0.00},{Extension:0.00},{(HoldSupport ? 1 : 0)},{(HasSupport ? 1 : 0)}]");
+            DraftValues = System.FormattableString.Invariant($"[{m_Delta.x:0.00},{m_Delta.y:0.00},{m_Delta.z:0.00},{m_YawDelta:0.00},{Extension:0.00},{(HoldSupport ? 1 : 0)},{(HasSupport ? 1 : 0)},{m_DraftData.ElevationOffset + m_Delta.y:0.00}]");
             StatusHint = UiText.T("拖动直箭头平移，拖动弧线水平旋转。按住 Shift 慢速微调。", "Drag straight arrows to move, the arc to rotate. Hold Shift for fine steps.");
-        }
-
-        public void FinishPosition(bool commit)
-        {
-            if (ActiveMode != DynamicBoardToolMode.FinePosition) return;
-            Entity e = m_DraftEntity;
-            if (commit && e == SelectedSign && ValidSign(e))
-            {
-                var d = m_DraftData;
-                d.ContentRevision = EntityManager.GetComponentData<DynamicSignData>(e).ContentRevision + 1;
-                d.ElevationOffset += m_Delta.y;
-                d.ManualYaw = Mathf.Repeat(d.ManualYaw + m_YawDelta, 360f);
-                d.SupportExtension = DynamicSignData.ClampSupportExtension(Extension);
-                EntityManager.SetComponentData(e, d);
-                EntityManager.SetComponentData(e, new Game.Objects.Transform { m_Position = m_Anchor + m_Delta, m_Rotation = m_DraftRotation });
-                if (d.Mode == SignMode.StreetFingerpost) m_StreetSignSystem.ForceRefreshSign(e);
-                else m_TransitInfoSystem.ForceRefreshBoard(e, refreshCandidatesNow: true);
-                Mod.log.Info($"Fixed sign #{e.Index} size={d.Size} mount={d.Mount} delta={m_Delta} yaw={m_YawDelta:0.00} support={d.SupportExtension:0.00}m");
-            }
-            SetMode(DynamicBoardToolMode.SelectAndEdit);
-            StatusHint = commit ? UiText.T("位置已固定", "Position confirmed") : UiText.T("已取消，保留原位", "Cancelled, position unchanged");
-            OnStateChanged?.Invoke();
         }
 
         private static float ArcAngle(Vector2 p) => Mathf.Atan2(p.y / ArcHeight, p.x / ArcWidth) * Mathf.Rad2Deg;
@@ -189,16 +169,15 @@ namespace DynamicBoard.Systems
         private void UpdatePositionDraft(bool allowed)
         {
             var mouse = Mouse.current;
-            if (!ValidSign(m_DraftEntity) || SelectedSign != m_DraftEntity ||
-                (allowed && mouse != null && mouse.rightButton.wasPressedThisFrame))
+            if (!ValidSign(m_DraftEntity) || SelectedSign != m_DraftEntity)
             {
-                FinishPosition(false);
+                EnsureSelection();
                 return;
             }
             var cam = m_CameraUpdateSystem?.activeCamera ?? Camera.main;
             if (mouse == null || cam == null || !m_HasFocus)
             {
-                m_DragAxis = -1;
+                CancelDrag();
                 m_PressPending = m_ReleasePending = false;
                 return;
             }
@@ -267,6 +246,10 @@ namespace DynamicBoard.Systems
                     closest = error;
                 }
             }
+            if (hover >= 0 && pressed)
+            {
+                m_Entry.Fine.BeginDrag(Pose);
+            }
             if (hover == 3 && pressed)
             {
                 m_DragAxis = 3;
@@ -293,6 +276,7 @@ namespace DynamicBoard.Systems
                 }
             }
             m_HoverAxis = hover;
+            if (Dragging && pressed) OnStateChanged?.Invoke();
         }
 
         // Drawn from the rendering phase, after the camera has moved. The handles sit just in

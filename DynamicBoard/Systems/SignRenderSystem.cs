@@ -21,6 +21,7 @@ namespace DynamicBoard.Systems
         public bool Active;
         public SignMode Mode;
         public BoardSize Size;
+        public int WallWidthCm;
         public MountType Mount;
         public StreetArmShape StreetArmShape;
         public PanelShape PanelShape;
@@ -3324,7 +3325,7 @@ namespace DynamicBoard.Systems
                 else
                 {
                     cache.InfoBoardTexture = m_TextureBaker.BakeInfoBoard(
-                        BoardText.Get("动态信息板", BoardText.Resolve(style.TextFlags)), null, hasBoundStop: false, signData.Size, style, cache.Page, cache.InfoBoardTexture, roundedCorners, now - cache.PageStart, cache.Bands, adTick:cache.AdIndex);
+                        BoardText.Get("动态信息牌", BoardText.Resolve(style.TextFlags)), null, hasBoundStop: false, signData.Size, style, cache.Page, cache.InfoBoardTexture, roundedCorners, now - cache.PageStart, cache.Bands, adTick:cache.AdIndex);
                 }
 
                 cache.Clock = m_TextureBaker.LastClock;
@@ -3367,7 +3368,8 @@ namespace DynamicBoard.Systems
                 ? new UnityEngine.Color(0.25f, 0.78f, 1f, 1f) : (UnityEngine.Color)item.Style.FrameColor, true);
             var face = CreateRenderParams(cam, solid, ShadowCastingMode.Off, receiveShadows: false);
             face.matProps = m_MaterialManager.SolidTint(item.Style.BackgroundColor, false);
-            var matrix = Matrix4x4.TRS(item.Transform.m_Position, item.Transform.m_Rotation, Vector3.one);
+            var matrix = Matrix4x4.TRS(item.Transform.m_Position, item.Transform.m_Rotation,
+                MinimalistMeshBuilder.FaceScale(item.SignData.Size, item.SignData.EffectiveWidth));
             if (item.SignData.Mode != SignMode.StreetFingerpost)
             {
                 if (item.UndergroundOverlay) matrix = UndergroundProjection(cam, matrix);
@@ -3547,7 +3549,8 @@ namespace DynamicBoard.Systems
 
             BoardMeshSet meshSet = GetOrCreateBoardMeshes(
                 signData.Size, signData.Mount, style.PanelShape, style.ShowFrame != 0, style.StandStyle);
-            Matrix4x4 matrix = Matrix4x4.TRS(transform.m_Position, transform.m_Rotation, Vector3.one);
+            Matrix4x4 matrix = Matrix4x4.TRS(transform.m_Position, transform.m_Rotation,
+                MinimalistMeshBuilder.FaceScale(signData.Size, signData.EffectiveWidth));
             if (overlay) matrix = UndergroundProjection(cam, matrix);
 
             var frameParams = CreateRenderParams(cam, cache.FrameMaterial, overlay ? ShadowCastingMode.Off : ShadowCastingMode.On, receiveShadows: !overlay);
@@ -3580,7 +3583,8 @@ namespace DynamicBoard.Systems
             m_MaterialManager.SetPreviewColor(col);
 
             var rp = CreateRenderParams(cam, previewMat, ShadowCastingMode.Off, receiveShadows: false);
-            Matrix4x4 mat = Matrix4x4.TRS(preview.Position, preview.Rotation, Vector3.one);
+            Matrix4x4 mat = Matrix4x4.TRS(preview.Position, preview.Rotation, MinimalistMeshBuilder.FaceScale(
+                preview.Size, DynamicSignData.ValidWidth(preview.Mode, preview.Size, preview.Mount, preview.WallWidthCm)));
 
             if (preview.Mode == SignMode.StreetFingerpost)
             {

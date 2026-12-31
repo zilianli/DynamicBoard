@@ -2,7 +2,7 @@
 
 	<PropertyGroup>
 		<Configurations>Debug;Release</Configurations>
-		<Version>1.1.0</Version>
+		<Version>1.2.0</Version>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
@@ -19,6 +19,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Reference Include="Newtonsoft.Json">
+			<HintPath>$(CSII_MANAGEDPATH)\Newtonsoft.Json.dll</HintPath>
+			<Private>false</Private>
+		</Reference>
 		<Reference Include="Game">
 			<Private>false</Private>
 		</Reference>
@@ -121,9 +125,11 @@
 	</Target>
 	<Target Name="CopyUIBundle" AfterTargets="RunModPostProcessor" BeforeTargets="DeployWIP" DependsOnTargets="VerifyUIBundle">
 		<ItemGroup Condition="Exists('UI\build')">
-			<UIBuildFiles Include="UI\build\*.mjs;UI\build\*.css;UI\build\*.mjs.LICENSE.txt;UI\build\images\**\*.*" />
+			<UIBuildFiles Include="UI\build\*.mjs;UI\build\*.css;UI\build\*.mjs.LICENSE.txt" />
+			<UIImages Include="UI\build\images\**\*.*" />
 		</ItemGroup>
 		<Copy Condition="Exists('UI\build')" SourceFiles="@(UIBuildFiles)" DestinationFiles="@(UIBuildFiles->'$(OutDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(UIImages)" DestinationFiles="@(UIImages->'$(OutDir)images\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
 	</Target>
 
 </Project>

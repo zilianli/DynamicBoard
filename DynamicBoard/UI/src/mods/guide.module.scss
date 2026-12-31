@@ -1,0 +1,121 @@
+$edge:rgba(153,211,233,.22);
+$body:#D5E4EE;
+
+.guide {
+  position:absolute;left:0;bottom:50rem;z-index:3;
+  width:100%;height:290rem;padding:11rem;
+  border:1rem solid rgba(153,211,233,.42);border-radius:8rem;
+  background-color:rgba(28,41,54,.97);
+  display:flex;flex-direction:row;align-items:stretch;
+  pointer-events:auto;line-height:20rem;
+  img {pointer-events:none;}
+}
+.nav,.page,.step {display:flex;flex-direction:column;min-width:0;}
+.guide .nav {
+  width:172rem;flex-shrink:0;
+  button {
+    height:32rem;width:100%;padding:0 10rem;justify-content:flex-start;
+    &[aria-pressed="true"] {padding:0 9rem;}
+  }
+  button + button {margin-top:6rem;}
+}
+.page {
+  flex:1 1 0%;margin-left:12rem;padding-left:12rem;
+  border-left:1rem solid $edge;
+}
+.heading {
+  display:flex;flex-direction:row;height:28rem;align-items:center;margin-bottom:8rem;
+  > span {font-size:16rem;font-weight:600;line-height:24rem;}
+  button {width:96rem;margin-left:6rem;}
+}
+.spacer {flex:1 1 0%;}
+.steps {display:flex;flex-direction:row;}
+.step {
+  width:25%;padding-right:9rem;
+  &:nth-child(2) {padding:0 6rem 0 3rem;}
+  &:nth-child(3) {padding:0 3rem 0 6rem;}
+  &:last-child {padding:0 0 0 9rem;}
+}
+.stepName {font-size:15rem;font-weight:600;line-height:32rem;height:32rem;}
+.caption {color:$body;white-space:normal;}
+.scene {
+  display:flex;align-items:center;justify-content:center;
+  height:150rem;flex-shrink:0;
+  border:1rem solid $edge;border-radius:4rem;background-color:#2E4738;
+}
+[data-guide-step="1"] .scene,[data-guide-step="3"] .scene {background-color:#24382E;}
+.illustration {
+  position:relative;width:300rem;height:140rem;display:flex;
+  img {width:100%;height:100%;}
+}
+.item,.first {position:absolute;display:flex;align-items:center;white-space:nowrap;}
+.item {left:9%;height:21.43%;font-size:13rem;}
+.first {left:7%;top:87.86%;margin-top:-9rem;height:18rem;font-size:11rem;line-height:18rem;}
+.guide[data-guide-narrow="true"] {
+  .scene {height:120rem;}
+  .illustration {width:252rem;height:117.6rem;}
+}
+
+.back,.shadows span {color:#B7CBD9;}
+.keys,.languages,.settings,.shadows {display:flex;flex-direction:row;}
+.keys,.languages {flex-wrap:wrap;}
+.keys > div {
+  display:flex;flex-direction:row;align-items:center;
+  width:50%;height:38rem;padding-right:14rem;
+  &:nth-child(even) {padding:0 0 0 14rem;}
+}
+.command {
+  width:152rem;flex-shrink:0;
+  display:flex;flex-direction:row;align-items:center;white-space:nowrap;
+  img {width:18rem;height:18rem;margin-right:4rem;}
+}
+.action {flex:1 1 0%;min-width:0;line-height:18rem;}
+.key {
+  display:flex;align-items:center;height:24rem;
+  padding:0 6rem;margin-right:4rem;
+  border:1rem solid rgba(153,211,233,.5);border-radius:4rem;
+  background-color:#141D26;
+}
+.settings {
+  > div {width:50%;padding-right:12rem;}
+  > div + div {padding:0 0 0 12rem;}
+}
+.label {color:#4AC0F0;margin-bottom:6rem;}
+.languages {
+  > div {width:20%;padding:0 6rem 6rem 0;}
+  button {
+    width:100%;padding:0;
+    &[aria-pressed="true"] {padding:0;}
+  }
+}
+.shadows {
+  align-items:center;margin-bottom:14rem;
+  span {width:20%;}
+  button {width:38%;margin-left:1%;}
+}
+
+.signs,.warnings {display:flex;flex-direction:row;flex-wrap:wrap;}
+.signs > div {
+  width:33.33%;height:110rem;
+  padding-right:7rem;
+  &:nth-child(3n + 2) {padding:0 3.5rem;}
+  &:nth-child(3n) {padding:0 0 0 7rem;}
+  &:nth-child(n + 4) {margin-top:10rem;}
+}
+.card {
+  display:flex;flex-direction:row;align-items:center;
+  height:100%;padding:8rem;
+  background-color:#1D2B38;border:1rem solid $edge;border-radius:4rem;
+  img {flex-shrink:0;margin-right:10rem;border-radius:3rem;background-color:#101C2C;}
+  .caption {font-size:13rem;line-height:19rem;}
+}
+.explanation {flex:1 1 0%;min-width:0;}
+.sign {width:92rem;height:64rem;}
+.preset {width:132rem;height:66rem;}
+.guide[data-guide-narrow="true"] .sign {width:70rem;height:44rem;}
+.subtitle {font-size:15rem;font-weight:600;line-height:22rem;}
+.warnings > div {
+  width:50%;padding-right:14rem;margin-bottom:16rem;
+  &:nth-child(even) {padding:0 0 0 14rem;}
+}
+.warning {border-left:3rem solid #FFCB00;padding-left:12rem;min-height:62rem;}

@@ -8,6 +8,7 @@ namespace DynamicBoard.Components
     {
         private const int kRoadAnchorVersion = 2;
         private const int kSupportVersion = 3;
+        private const int kWidthVersion = 4;
 
         public SignMode Mode;
         public BoardSize Size;
@@ -27,6 +28,16 @@ namespace DynamicBoard.Components
         // v3: signed change in support length in metres, independent of the board's elevation.
         public float SupportExtension;
 
+        // Nominal face width, not a new mesh/texture size. Zero follows the stock size.
+        public int WallWidthCm;
+        public const int MinWallWidth = 30, MaxWallWidth = 5000;
+        public static bool CanScale(SignMode mode, BoardSize size, MountType mount) =>
+            mode == SignMode.TransitInfoBoard && mount == MountType.WallMounted &&
+            size != BoardSize.Totem && size <= BoardSize.XXL;
+        public static int ValidWidth(SignMode mode, BoardSize size, MountType mount, int cm) =>
+            CanScale(mode, size, mount) && cm >= MinWallWidth && cm <= MaxWallWidth ? cm : 0;
+        public int EffectiveWidth => ValidWidth(Mode, Size, Mount, WallWidthCm);
+
         public uint ContentRevision;
 
         public static float ClampSupportExtension(float meters) =>
@@ -36,7 +47,8 @@ namespace DynamicBoard.Components
         {
             // Keep the exact v2 payload for signs that still have their original support.
             float extension = ClampSupportExtension(SupportExtension);
-            writer.Write(extension == 0f ? kRoadAnchorVersion : kSupportVersion);
+            int width = EffectiveWidth;
+            writer.Write(width != 0 ? kWidthVersion : extension == 0f ? kRoadAnchorVersion : kSupportVersion);
             writer.Write((byte)Mode);
             writer.Write((byte)Size);
             writer.Write((byte)Mount);
@@ -47,14 +59,15 @@ namespace DynamicBoard.Components
             writer.Write(AttachedBuilding);
             writer.Write(RoadEdge);
             writer.Write(RoadCurvePosition);
-            if (extension != 0f)
-                writer.Write(extension);
+            if (extension != 0f || width != 0) writer.Write(extension);
+            if (width != 0) writer.Write(width);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader
         {
             reader.Read(out int version);
             SupportExtension = 0f;
+            WallWidthCm = 0;
             if (version >= 1)
             {
                 reader.Read(out byte mode);
@@ -85,6 +98,12 @@ namespace DynamicBoard.Components
                 {
                     reader.Read(out float extension);
                     SupportExtension = ClampSupportExtension(extension);
+                }
+
+                if (version >= kWidthVersion)
+                {
+                    reader.Read(out int cm);
+                    WallWidthCm = ValidWidth(Mode, Size, Mount, cm);
                 }
 
                 // Out-of-range values from damaged saves; valid values are unchanged.

@@ -1,0 +1,78 @@
+.canvas {
+  display:flex;
+  width:100%;height:100%;
+  min-height:0;
+  justify-content:center;
+}
+.horizontal, .vertical {
+  position:relative;
+  height:100%;
+  background-color:#141B22;
+  user-select:none;
+}
+.horizontal {width:100%;}
+.vertical {width:28%;}
+.box {
+  position:absolute;
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:move;
+  border:1rem solid rgba(153,211,233,.42);
+  [data-small-height="true"] & {border-width:1px;}
+  background-color:#223141;
+  color:#F0FBFF;
+  font-size:12rem;
+  line-height:16rem;
+  transition:background-color .08s;
+  &:hover {background-color:#344A62;}
+  &[data-active="true"] {
+    border-color:#4AC0F0;
+    background-color:#147598;
+    &:hover {background-color:#1885AC;}
+  }
+  &[data-clash="true"] {
+    border-color:#FF9CA2;
+    background-color:rgba(145,38,48,.88);
+    &:hover {background-color:#A53842;}
+  }
+  &:active {background-color:#126F92;}
+}
+.handle {
+  position:absolute;
+  right:0;
+  bottom:0;
+  width:12rem;
+  height:12rem;
+  border-right:4rem solid #F0FBFF;
+  border-bottom:4rem solid #F0FBFF;
+  box-sizing:border-box;
+  cursor:nwse-resize;
+}
+.studio {
+  display:flex;flex-direction:column;
+  > * + * {margin-top:12rem;}
+}
+.number {
+  display:flex;flex-direction:row;align-items:center;
+  min-width:0;height:28rem;background-color:#141d26;border-radius:4rem;
+  > button {flex:0 0 28rem;}
+}
+// Keep the value's text at its natural width. Gameface can ignore
+// text-align on a growing span, so center the element itself.
+.value {
+  display:flex;flex-direction:row;align-items:center;justify-content:center;
+  flex:1 1 0%;min-width:0;
+  > span {flex-shrink:0;white-space:nowrap;}
+}
+.count {text-align:center;}
+.swatches {
+  display:flex;flex-direction:row;
+  > button + button {margin-left:8rem;}
+  > button[aria-label] {
+    flex:1 1 0%;min-width:0;padding:2rem;
+    &[aria-pressed="true"] {padding:1rem;}
+    > div {width:100%;height:100%;border-radius:2rem;}
+  }
+}

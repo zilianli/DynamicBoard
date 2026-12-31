@@ -38,7 +38,7 @@ namespace DynamicBoard.Systems
         private void BindEditorPreview()
         {
             AddBinding(m_PreviewImages = new ValueBinding<string>(kGroup, "previewImages", "[]"));
-            AddBinding(new TriggerBinding<int>(kGroup, "previewSign", index => {
+            AddBinding(StepTrigger<int>("previewSign", index => {
                 m_PreviewRequest = index;
                 UpdateEditorPreview(m_ToolSystem.activeTool == m_Tool);
             }));
@@ -88,7 +88,7 @@ namespace DynamicBoard.Systems
                     if (data.Mode == SignMode.TransitInfoBoard)
                     {
                         m_TransitSystem.TryGetResolvedState(e, out var state);
-                        baker.BakeInfoBoard(state?.StationName ?? "动态信息板", state?.Rows, state?.HasBoundStop ?? false,
+                        baker.BakeInfoBoard(state?.StationName ?? "动态信息牌", state?.Rows, state?.HasBoundStop ?? false,
                             data.Size, style, roundedCorners: SignLogicHelpers.UsesRoundedPanelCorners(data.Size, data.Mount, style.PanelShape),
                             emptyPrompt: state?.EmptyPrompt);
                     }

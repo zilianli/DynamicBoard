@@ -43,6 +43,19 @@ namespace DynamicBoard.Tests
                 Run("Busy queue rotation", TestBusyRotation);
                 return s_Failed == 0 ? 0 : 1;
             }
+            Run("T13: wall scale, mixed saves, rejection and undo", TestCustomWall);
+            Run("T13: validated JSON import, export, duplicates and reload", TestJsonTemplates);
+            Run("四步流程", FlowTests.Run);
+            Run("steps-10: landing, changed housing and alignment", Systems.DynamicBoardToolSystem.TestHousing);
+            Run("steps-10: suspend, return, fine adjustment and one commit", Systems.DynamicBoardToolSystem.TestResume);
+            Run("steps-10: independent per-step undo and drag cancellation", Systems.DynamicBoardToolSystem.TestUndo);
+            Run("steps-10: edit, cancel move, land, reselect and finish", Systems.DynamicBoardToolSystem.TestEdit);
+            Run("steps-10: new board, move and repeat", Systems.DynamicBoardToolSystem.TestRepeat);
+            if (args.Length == 1 && args[0] == "--steps")
+            {
+                Run("steps-10: localized pointer hints", UiTextTests.Table);
+                return s_Failed == 0 ? 0 : 1;
+            }
             Run("DB-01: SavePreset never overwrites & survives restart; explicit OverwritePreset works", TestDb01Presets);
             Run("DB-03: Entity-verified stop removal after TransportMask filtering", TestDb03FilteredRemoval);
             Run("DB-05: Road topology solver preserves first turn at adjacent intersection & multi-hop", TestDb05Topology);
@@ -1515,6 +1528,101 @@ namespace DynamicBoard.Tests
             }
         }
 
+        private static void TestCustomWall()
+        {
+            var raw = new Queue<object>();
+            var writer = (IWriter)new SignStream(typeof(IWriter),raw).GetTransparentProxy();
+            var reader = (IReader)new SignStream(typeof(IReader),raw).GetTransparentProxy();
+            foreach (BoardSize size in Enum.GetValues(typeof(BoardSize)))
+            foreach (MountType mount in Enum.GetValues(typeof(MountType)))
+            foreach (SignMode mode in Enum.GetValues(typeof(SignMode)))
+            {
+                bool allowed = mode==SignMode.TransitInfoBoard && mount==MountType.WallMounted && size!=BoardSize.Totem;
+                var d = DynamicSignData.CreateInfoBoardDefault(size,mount);
+                d.Mode = mode;
+                d.WallWidthCm = 742;
+                d.Serialize(writer);
+                Assert((int)raw.Peek()==(allowed?4:2), "only scaled wall signs use v4");
+                DynamicSignData.CreateStreetDefault().Serialize(writer);
+                d.Deserialize(reader);
+                Assert(d.WallWidthCm==(allowed?742:0),"width persistence "+size+" "+mount);
+                var s=MinimalistMeshBuilder.FaceScale(size,d.EffectiveWidth);
+                Assert(s.z==1 && s.x==s.y && (!allowed ? s.x==1 : Math.Abs(MinimalistMeshBuilder.GetBoardDimensions(size).x*s.x-7.42f)<.001f),"wall aspect and unchanged Z");
+                d.Deserialize(reader);
+                Assert(d.WallWidthCm==0 && raw.Count==0,"no leakage to legacy records");
+            }
+            var wall=DynamicSignData.CreateInfoBoardDefault();
+            var snapshot=new BoardSelection{Data=wall};
+            foreach(int width in new[]{-1,0,29,30,125,5000,5001,int.MaxValue})
+            {
+                wall.WallWidthCm=width;
+                bool ok=width>=30&&width<=5000;
+                Assert(wall.EffectiveWidth==(ok?width:0) && snapshot.SameHousing(wall)!=ok,"width gate "+width);
+                snapshot.RestoreHousing(ref wall);
+                Assert(wall.WallWidthCm==0,"restore housing");
+            }
+        }
+
+        private static void TestJsonTemplates()
+        {
+            string dir = Path.Combine(Path.GetTempPath(),"DB-T13-"+Guid.NewGuid().ToString("N"));
+            var manager=new SignPresetManager(dir);
+            try
+            {
+                manager.Initialize();
+                string folder=BoardTemplate.Folder(manager);
+                Assert(BoardTemplate.List(manager).Length==0,"empty imports");
+                var assembly = typeof(BoardTemplate).Assembly;
+                var examples = assembly.GetManifestResourceNames().Where(x => x.StartsWith("Example.")).ToArray();
+                Assert(examples.Length == 3, "all example templates are embedded for regression");
+                foreach (var resource in examples)
+                {
+                    using (var source = assembly.GetManifestResourceStream(resource))
+                    using (var output = File.Create(Path.Combine(folder, resource))) source.CopyTo(output);
+                    var id = BoardTemplate.Import(manager, resource);
+                    Assert(manager.TryGetPreset(id, out var example), "example imported " + resource);
+                    var roundTrip = BoardTemplate.Decode(BoardTemplate.Encode(id, example), out _);
+                    Assert(SignPresetManager.SerializeStyle(example) == SignPresetManager.SerializeStyle(roundTrip), resource);
+                }
+                string Sample(string body) => "{\"schemaVersion\":1,\"name\":\"换乘大厅\",\"style\":{"+body+"}}";
+                var data=Sample("\"LayoutPreset\":4,\"PanelLayout\":\"H:0,0,20,4;0,4,20,14;0,18,20,2;-\",\"HeaderSubtitle\":\"北站 = North\",\"AlternateRows\":true,\"OddRowColor\":\"#175baa\",\"Poster1\":\"接驳|Bus\",\"Ad1\":\"station.png\"");
+                File.WriteAllText(Path.Combine(folder,"hall.json"),data,Encoding.UTF8);
+                var first=BoardTemplate.Import(manager,"hall.json");
+                var copy=BoardTemplate.Import(manager,"hall.json");
+                Assert(first=="换乘大厅" && copy!=first,"collision must not overwrite");
+                var read=new SignPresetManager(dir); read.Initialize();
+                Assert(read.TryGetPreset(first,out var style) && style.LayoutPreset==InfoBoardLayoutPreset.DynamicQueue &&
+                    style.HeaderSubtitle.ToString()=="北站 = North" && style.AlternateRows==1 && style.OddRowColor.r==23 &&
+                    style.Ad1.ToString()=="station.png" && style.PanelLayout.ToString().StartsWith("H:"),"reload from disk");
+                var file=BoardTemplate.Export(read,style);
+                var saved=BoardTemplate.Import(read,file);
+                Assert(read.TryGetPreset(saved,out var again) && SignPresetManager.SerializeStyle(again)==SignPresetManager.SerializeStyle(style),"export/import equivalence");
+                foreach (var old in read.Presets.Where(p=>p.IsBuiltIn))
+                {
+                    var back=BoardTemplate.Decode(BoardTemplate.Encode("Test",old.Style),out _);
+                    Assert(old.Style.HeaderBgColor.Equals(back.HeaderBgColor),"built-in "+old.Name);
+                }
+                int before=read.Presets.Count;
+                void Bad(string json,string fileName="invalid.json")
+                {
+                    File.WriteAllText(Path.Combine(folder,"invalid.json"),json);
+                    try{BoardTemplate.Import(read,fileName);}
+                    catch(Exception e) when(e is FormatException || e is Newtonsoft.Json.JsonException || e is OverflowException){return;}
+                    throw new Exception("Accepted invalid template "+json.Substring(0,Math.Min(json.Length,50)));
+                }
+                foreach (var body in new[]{"","\"LayoutPreset\":9","\"PanelLayout\":\"H:0,0,20,7;0,2,20,17;-;-\"",
+                    "\"HeaderSubtitle\":\""+new string('站',21)+"\"","\"Poster1\":\"Bad\\nShowFrame=0\"","\"FixedRowCount\":5",
+                    "\"Ad1\":\"../bad.png\"","\"FontName\":\"C:/font.ttf\"","\"BackgroundColor\":\"red\"","\"Unknown\":1",
+                    "\"ClockOptions\":6","\"TextScale\":65","\"TextScale\":100,\"TextScale\":125","\"ShowFrame\":1",
+                    "\"EmissiveIntensity\":-1","\"LayoutPreset\":\"2\"","\"PlaybackMode\":2","\"HeaderSubtitle\":{\"$type\":\"x\"}"}) Bad(Sample(body));
+                Bad(data.Replace("换乘大厅","../bad")); Bad(data.Replace("换乘大厅","CON")); Bad(data.Replace("Version\":1","Version\":2"));
+                Bad(data+"{}"); Bad(data,"../hall.json"); Bad(new string('x',65537));
+                read.ReloadPresets();
+                Assert(read.Presets.Count==before,"rejected files leave library untouched");
+            }
+            finally { if(Directory.Exists(dir))Directory.Delete(dir,true); }
+        }
+
         private static void TestSupportPersistence()
         {
             var building = new Unity.Entities.Entity { Index = 12, Version = 4 };
@@ -1682,27 +1790,43 @@ namespace DynamicBoard.Tests
 
         private static void TestRt03UiLayoutAndDistanceLabels()
         {
-            string tsxPath = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "DynamicBoard", "UI", "src", "mods", "DynamicBoardPanel.tsx"));
-            Assert(File.Exists(tsxPath), $"DynamicBoardPanel.tsx not found at {tsxPath}");
-            string[] lines = File.ReadAllLines(tsxPath, Encoding.UTF8);
-
-            var mixedPattern = new System.Text.RegularExpressions.Regex(@">[^<{}]*\S[^<{}]*\{[^}]+\}|\{[^}]+\}[^<{}]*\S[^<{}]*<");
-            var attrExclude = new System.Text.RegularExpressions.Regex(@"className=|onClick=|style=|key=|value=|placeholder=|onChange=|^\s*//|^\s*return\s+`");
-            for (int i = 0; i < lines.Length; i++)
+            var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "DynamicBoard"));
+            var ui = Path.Combine(root, "UI");
+            var mods = Path.Combine(ui, "src", "mods");
+            // The former single-line regex confused generic types with JSX and could not
+            // see the extracted components. Parse every game-facing TSX file instead.
+            using (var check = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             {
-                string line = lines[i];
-                if (mixedPattern.IsMatch(line) && !attrExclude.IsMatch(line))
-                {
-                    throw new Exception($"RT-03 regression: mixed JSX text+expression found at DynamicBoardPanel.tsx:{i + 1}: {line.Trim()}");
-                }
+                FileName = "node",
+                Arguments = "tests/text-nodes.cjs",
+                WorkingDirectory = ui,
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true
+            }))
+            {
+                var errors = check.StandardError.ReadToEndAsync();
+                var result = check.StandardOutput.ReadToEndAsync();
+                check.WaitForExit();
+                Assert(check.ExitCode == 0, "RT-03 JSX/bridge check: " + errors.Result);
+                Console.WriteLine(result.Result.Trim());
             }
-
-            string allTsx = string.Join("\n", lines);
-            Assert(allTsx.Contains("styles.noticeGrid"), "Announcement quick buttons must use structured noticeGrid layout");
-            Assert(allTsx.Contains("沿路 {0} · 直线 {1}") && allTsx.Contains("直线 {0}"),
+            var stops = File.ReadAllText(Path.Combine(mods, "StopsStep.tsx"), Encoding.UTF8);
+            Assert(stops.Contains("[0,2].map(offset=>") && stops.Contains("items.slice(offset,offset+2)") &&
+                stops.Contains("templates(\"setScrollNoticeText\",notes)") && stops.Contains("field.set(value)"),
+                "Announcement quick buttons must use two explicit rows and apply the selected notice");
+            var targets = File.ReadAllText(Path.Combine(mods, "TargetsStep.tsx"), Encoding.UTF8);
+            Assert(targets.Contains("沿路 {0} · 直线 {1}") && targets.Contains("直线 {0}") && targets.Contains("arm.isRoadDistance"),
                 "Street target list must explicitly label road-topology vs straight-line distance");
-            Assert(allTsx.Contains("formatElevationMeters(previewElevation)") && allTsx.Contains("formatElevationMeters(selected.elevationOffset)"),
-                "Both placement preview and Size/Position tab must display live 2-decimal elevation offset");
+            var position = File.ReadAllText(Path.Combine(mods, "PositionStep.tsx"), Encoding.UTF8);
+            var draft = File.ReadAllText(Path.Combine(root, "Systems", "SignPositionTool.cs"), Encoding.UTF8);
+            // B-03 moves the placement controls to the strip above the bar.
+            var placement = File.ReadAllText(Path.Combine(mods, "PlacementTools.tsx"), Encoding.UTF8);
+            Assert(placement.Contains("height=useValue(previewElevation$)") && placement.Contains("height.toFixed(2)") &&
+                placement.Contains("e.flow.hasOffsets && <Tooltip") && position.Contains("height.toFixed(2)") &&
+                position.Contains("values[7]") && draft.Contains("m_DraftData.ElevationOffset + m_Delta.y:0.00"),
+                "Placement and fine positioning must display the live total elevation offset to 2 decimals");
         }
 
         private static void TestRt04StreetSignReadability()
@@ -2803,18 +2927,33 @@ namespace DynamicBoard.Tests
 
             // 5. Static contracts: Cohtml explicit light colors (no inherit), compact playback page, RouteStrip uses ids + keeps custom title
             string projDir = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "DynamicBoard"));
-            string scssSrc = File.ReadAllText(Path.Combine(projDir, "UI", "src", "mods", "DynamicBoardPanel.module.scss"), Encoding.UTF8);
-            Assert(!scssSrc.Contains("color: inherit"), "DynamicBoardPanel.module.scss must NOT use 'color: inherit' (Cohtml renders black text on buttons)");
-            Assert(scssSrc.Contains("color: #e6f2fa;") && scssSrc.Contains(".playback .sectionTitle") && scssSrc.Contains(".playback .commit"),
-                "DynamicBoardPanel.module.scss must set explicit light text on buttons/tiles and compact playback spacing");
-            // Ensure .tileFace itself does not override inline preset preview color
-            int tileFaceIdx = scssSrc.IndexOf(".tileFace {", StringComparison.Ordinal);
-            int tileFaceEnd = tileFaceIdx >= 0 ? scssSrc.IndexOf('}', tileFaceIdx) : -1;
-            Assert(tileFaceIdx >= 0 && tileFaceEnd > tileFaceIdx && !scssSrc.Substring(tileFaceIdx, tileFaceEnd - tileFaceIdx).Contains("color:"),
-                ".tileFace must NOT override inline preset preview text color");
+            string ui = Path.Combine(projDir, "UI", "src", "mods");
+            string styles = File.ReadAllText(Path.Combine(ui, "steps.module.scss"));
+            string sample = File.ReadAllText(Path.Combine(ui, "PresetCover.tsx"));
+            string stops = File.ReadAllText(Path.Combine(ui, "StopsStep.tsx"));
+            string previewColumn = File.ReadAllText(Path.Combine(ui, "PreviewColumn.tsx"));
+            foreach (string sheet in Directory.GetFiles(ui, "*.module.scss"))
+                Assert(!System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(sheet), @"\bcolor\s*:\s*inherit\b"),
+                    sheet + " must not inherit black Cohtml button text");
+            Assert(styles.Contains("$text:#F0FBFF;") && System.Text.RegularExpressions.Regex.IsMatch(styles, @"button,\s*input\s*\{\s*color:\$text;"),
+                "Set explicit light ink on the actual buttons and tiles");
+            // Playback now shares the 390-rem window and one pair of columns, with no subpage.
+            Assert(stops.Contains("className={s.columns} data-content=\"playback\"") &&
+                stops.Contains("data-speed={0} data-span=\"4\"") && stops.Contains("data-speed={i} data-span=\"2\"") &&
+                styles.Contains(".row,.heading {@include group;flex-shrink:0;height:28rem;}") &&
+                styles.Contains(".heading {margin-bottom:12rem;}") && styles.Contains("height:390rem;"),
+                "Keep playback compact in the third step");
+            Assert(sample.Contains("backgroundColor:p.bg,color:p.text") && sample.Contains("backgroundColor:p.header") &&
+                sample.Contains("p.headerTextColor") && sample.Contains("p.accentColor") &&
+                File.ReadAllText(Path.Combine(ui, "PickStep.tsx")).Contains("<PresetCover item={item}"),
+                "The shared cover must keep explicit preset ink, background, header and accent colors");
 
             string previewSrc = File.ReadAllText(Path.Combine(projDir, "UI", "src", "mods", "DockPreview.tsx"), Encoding.UTF8);
-            Assert(previewSrc.Contains("className={s.previewLine} style={{color,backgroundColor}}") && previewSrc.Contains("rowPaint(sign,r,i,visible.length)") && previewSrc.Contains("readable(sign.primaryColor,bg) : sign.primaryColor"),
+            Assert(previewSrc.Contains("className={s.previewLine} style={{color,backgroundColor}}") && previewSrc.Contains("rowPaint(sign,r,i,visible.length)") && previewSrc.Contains("readable(sign.primaryColor,bg) : sign.primaryColor") &&
+                previewSrc.Contains("color:ink.color,backgroundColor:ink.backgroundColor") &&
+                previewColumn.Contains("ink=rowPaint(sign,row,i,rows.length)") &&
+                previewColumn.Contains("color:ink.color,backgroundColor:ink.backgroundColor||bg") &&
+                previewColumn.Contains("className={p.service} style={style} data-preview-row={i}"),
                 "DockPreview .previewLine button must explicitly bind status ink with sign.primaryColor fallback so both dark and light previews stay readable");
 
             string transitSrc = File.ReadAllText(Path.Combine(projDir, "Systems", "TransitInfoLogicSystem.cs"), Encoding.UTF8);

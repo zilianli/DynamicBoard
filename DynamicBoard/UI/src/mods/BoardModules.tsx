@@ -6,20 +6,37 @@ import s from "./DynamicBoardPanel.module.scss";
 
 type Box = number[];
 const names=()=>[tr("站名","Station"),tr("线路","Lines"),tr("公告","Notice"),tr("PNG 广告","PNG ad")];
-const layouts=[
+export const layouts=[
   "P:0,0,20,5;0,5,20,15;-;-",
   "H:0,0,20,4;0,4,20,14;0,18,20,2;-",
   "H:0,0,20,4;0,4,14,14;0,18,20,2;14,4,6,14",
   "H:0,0,20,3;0,3,20,11;-;0,14,20,6"
 ];
 export const decode=(raw:string):Box[]=>raw.slice(2).split(";").map(b=>b==="-"?[]:b.split(",").map(Number));
-const encode=(kind:string,boxes:Box[])=>kind+":"+boxes.map(b=>b.length?b.join(","):"-").join(";");
-export function valid(boxes:Box[]) {
-  return boxes.length===4 && boxes.every(([x,y,w,h],i)=>{
-    if(x===undefined) return i!==1;
-    return x>=0 && y>=0 && x+w<=20 && y+h<=20 && w>=(i===1?11:4) && h>=(i===1?10:2) &&
-      !boxes.slice(0,i).some(([a,b,c,d])=>x<a+c && a<x+w && y<b+d && b<y+h);
-  });
+export const encode=(kind:string,boxes:Box[])=>kind+":"+boxes.map(b=>b.length?b.join(","):"-").join(";");
+export const collisions=(boxes:Box[])=>boxes.map(([x,y,w,h],i)=>x!==undefined &&
+  boxes.some(([a,b,c,d],j)=>i!==j && a!==undefined && x<a+c && a<x+w && y<b+d && b<y+h));
+function geometryError(boxes:Box[]) {
+  if(boxes.length!==4 || boxes.some(b=>b.length && (b.length!==4 || !b.every(Number.isInteger)))) return "invalid";
+  for(let i=0;i<4;i++){
+    const [x,y,w,h]=boxes[i];
+    if(x===undefined){if(i===1)return "lines";continue;}
+    if(x<0 || y<0 || x+w>20 || y+h>20)return "bounds";
+    if(i===1 ? w<11 || h<10 : w<4 || h<2)return i===1 ? "lines" : "size";
+  }
+  return collisions(boxes).some(Boolean) ? "overlap" : "";
+}
+export const valid=(boxes:Box[])=>!geometryError(boxes);
+// Mirror SignLogicHelpers.ParsePanels. The empty value is the original unpartitioned layout.
+export function panelError(raw:string) {
+  if(!raw)return "";
+  if(raw.length>60 || !/^[APH]:/.test(raw) || raw.slice(2).split(";").some(b=>b!=="-" && !/^\d{1,2}(,\d{1,2}){3}$/.test(b)))return "invalid";
+  return geometryError(decode(raw));
+}
+export function adjust(box:Box,id:number,k:number,delta:number) {
+  const min=k<2?0:id===1?(k===2?11:10):k===2?4:2;
+  const max=20-box[(k+2)%4];
+  return box.map((n,j)=>j===k?Math.max(min,Math.min(max,n+delta)):n);
 }
 
 // The preview uses UI units, independent of the selected in-world font.
@@ -139,7 +156,7 @@ function platformRoute(text:string, width:number, vertical:boolean) {
   }
   return <div className={s.moduleEndpoints}>
     <div className={s.moduleSingleLine} style={{fontSize,paddingLeft:"18rem"}}>{fit(parts[0])}</div>
-    <div className={s.moduleSingleLine} style={{fontSize}}>→ {fit(parts[1])}</div>
+    <div className={s.moduleSingleLine} style={{fontSize}}>{"→ "+fit(parts[1])}</div>
   </div>;
 }
 
@@ -147,11 +164,11 @@ export type LayoutDraft = {key:string;draft:string;ads:string[]};
 export function boardDraft(sign:SelectedSignDto|null,local:LayoutDraft|null,change:(v:LayoutDraft|null)=>void) {
   const saved=sign?.panelLayout || "";
   const images=sign?.ads || ["","",""];
-  const key=JSON.stringify([sign?.entityIndex,saved,images]);
+  const key=JSON.stringify([sign?.entityIndex,sign?.entityVersion,saved,images]);
   const {draft,ads}=local?.key===key ? local : {draft:saved,ads:images};
   const adDirty=ads.some((a,i)=>a!==(images[i]||""));
   const dirty=draft!==saved || adDirty;
-  const ok=!draft || valid(decode(draft));
+  const ok=!panelError(draft);
   return {draft,ads,dirty,ok,key,
     setDraft:(value:string)=>change({key,draft:value,ads}),
     setAds:(value:string[])=>change({key,draft,ads:value}),

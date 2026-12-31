@@ -102,6 +102,7 @@ namespace DynamicBoard
                 updateSystem.UpdateBefore<DynamicBoardHandleSystem, Game.Rendering.OverlayRenderSystem>(SystemUpdatePhase.Rendering);
                 updateSystem.UpdateAt<DynamicBoardToolSystem>(SystemUpdatePhase.ToolUpdate);
                 updateSystem.UpdateAt<DynamicBoardUISystem>(SystemUpdatePhase.UIUpdate);
+                updateSystem.UpdateAt<DynamicBoardTooltipSystem>(SystemUpdatePhase.UITooltip);
 
                 log.Info($"{nameof(DynamicBoard)} {nameof(OnLoad)} completed successfully");
             }

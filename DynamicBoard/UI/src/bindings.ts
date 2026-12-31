@@ -1,4 +1,4 @@
-import { bindValue, trigger } from "cs2/api";
+import { bindValue, trigger as send } from "cs2/api";
 import dictionaries from "lang";
 
 const GROUP = "dynamicBoard";
@@ -49,9 +49,21 @@ export function fontLabel(value: string): string {
 }
 
 export const isToolActive$ = bindValue<boolean>(GROUP, "isToolActive", false);
-export const activeMode$ = bindValue<number>(GROUP, "activeMode", 0);
-export const statusHint$ = bindValue<string>(GROUP, "statusHint", "");
+export const flowJson$ = bindValue<string>(GROUP,"flowJson","{}");
+export const previewImages$ = bindValue<string>(GROUP,"previewImages","[]");
+type Ticket = { session:number; revision:number; index:number; version:number };
+let ticket:Ticket|undefined;
+export function bindSession(next?:Ticket){ticket=next;}
+// The native queue validates the exact tool session before consuming each action.
+function trigger(group:string, action:string, ...args:any[]){
+  if(ticket && action!=="toggleTool")send(group,"expectStep",ticket.session,ticket.revision,ticket.index,ticket.version);
+  send(group,action,...args);
+}
+let closePanel:(()=>void)|undefined;
+export function interceptClose(fn?:()=>void){closePanel=fn;}
+export const toggleBoard=()=>closePanel?closePanel():dbActions.toggleTool();
 export const draftValues$ = bindValue<string>(GROUP, "draftValues", "[]");
+export const placementWallWidth$ = bindValue<number>(GROUP,"placementWallWidth",0);
 export const placementSize$ = bindValue<number>(GROUP, "placementSize", 1);
 export const placementMount$ = bindValue<number>(GROUP, "placementMount", 1);
 export const snapRoadEdge$ = bindValue<boolean>(GROUP, "snapRoadEdge", true);
@@ -60,10 +72,28 @@ export const underground$ = bindValue<boolean>(GROUP, "underground", false);
 export const previewElevation$ = bindValue<number>(GROUP, "previewElevation", 0);
 export const availableFontsJson$ = bindValue<string>(GROUP, "availableFontsJson", "[\"Default\"]");
 export const availableBgsJson$ = bindValue<string>(GROUP, "availableBgsJson", "[\"\"]");
+export const templateInbox$=bindValue<string>(GROUP,"templateInbox","{}");
 export const availablePresetsJson$ = bindValue<string>(GROUP, "availablePresetsJson", "[]");
 export const selectedSignJson$ = bindValue<string>(GROUP, "selectedSignJson", "null");
 
-export interface PresetSummaryDto {
+export interface CoverFields {
+  layoutPreset?:number;
+  streetLayout?:number;
+  accentColor?:string;
+  headerTextColor?:string;
+  secondaryColor?:string;
+  alternateRows?:boolean;
+  oddRowColor?:string;
+  evenRowColor?:string;
+  scrollBgColor?:string;
+  scrollTextColor?:string;
+  frameColor?:string;
+  enableScrollZone?:boolean;
+  playbackMode?:number;
+  bgMode?:number;
+}
+
+export interface PresetSummaryDto extends CoverFields {
   name: string;
   isBuiltIn: boolean;
   category?: string;
@@ -75,6 +105,7 @@ export interface PresetSummaryDto {
 export interface StreetTargetDto {
   armKey: string;
   tier: number;
+  directionMode: number;
   dirLabel: string;
   name: string;
   customLabel: string;
@@ -140,6 +171,8 @@ export interface Appearance {
 export const appearanceJson$ = bindValue<string>(GROUP, "appearanceJson", "{}");
 
 export interface SelectedSignDto extends Appearance {
+  wallWidthCm?:number;
+  entityVersion: number;
   entityIndex: number;
   mode: number;
   size: number;
@@ -199,7 +232,17 @@ export interface SelectedSignDto extends Appearance {
 }
 
 export const dbActions = {
-  finishChanges: (id:number,undo:boolean)=>trigger(GROUP,"finishChanges",id,undo),
+  goStep: (step:number)=>trigger(GROUP,"goStep",step),
+  nextStep: ()=>trigger(GROUP,"nextStep"),
+  pickExisting: (on:boolean)=>trigger(GROUP,"pickExisting",on),
+  setAgain: (on:boolean)=>trigger(GROUP,"setAgain",on),
+  undoStep: ()=>trigger(GROUP,"undoStep"),
+  cancelDrag: ()=>trigger(GROUP,"cancelDrag"),
+  stepBack: ()=>trigger(GROUP,"stepBack"),
+  setPanelHover: (on:boolean)=>trigger(GROUP,"setPanelHover",on),
+  setEditorBlocked: (on:boolean)=>trigger(GROUP,"setEditorBlocked",on),
+  previewSign: (index:number)=>trigger(GROUP,"previewSign",index),
+  commitText: (index:number,version:number,field:string,args:unknown[])=>trigger(GROUP,"commitText",index,version,field,JSON.stringify(args)),
   setSignLighting: (v:number)=>trigger(GROUP,"setSignLighting",v),
   setUiLanguage: (v:number)=>trigger(GROUP,"setUiLanguage",v),
   setBoardLanguage: (v:number)=>trigger(GROUP,"setBoardLanguage",v),
@@ -209,7 +252,8 @@ export const dbActions = {
     trigger(GROUP, "setAppearance", a.streetShape, a.panelShape, a.showFrame, a.standStyle),
   toggleTool: () => trigger(GROUP, "toggleTool"),
   setMode: (mode: number) => trigger(GROUP, "setMode", mode),
-  finishEditAndContinue: () => trigger(GROUP, "finishEditAndContinue"),
+  setPlacementWallWidth:(cm:number)=>trigger(GROUP,"setPlacementWallWidth",cm),
+  setSelectedWallWidth:(cm:number)=>trigger(GROUP,"setSelectedWallWidth",cm),
   setPlacementSize: (size: number) => trigger(GROUP, "setPlacementSize", size),
   setPlacementMount: (mount: number) => trigger(GROUP, "setPlacementMount", mount),
   setSnapRoadEdge: (val: boolean) => trigger(GROUP, "setSnapRoadEdge", val),
@@ -221,6 +265,10 @@ export const dbActions = {
   adjustPreviewNormal: (delta: number) => trigger(GROUP, "adjustPreviewNormal", delta),
   resetPreviewOffsets: () => trigger(GROUP, "resetPreviewOffsets"),
 
+  listTemplates:()=>trigger(GROUP,"listTemplates"),
+  openTemplates:()=>trigger(GROUP,"openTemplates"),
+  exportTemplate:()=>trigger(GROUP,"exportTemplate"),
+  importTemplate:(file:string)=>trigger(GROUP,"importTemplate",file),
   refreshAssets: () => trigger(GROUP, "refreshAssets"),
   openAssetsFolder: () => trigger(GROUP, "openAssetsFolder"),
   saveStylePreset: (name: string) => trigger(GROUP, "saveStylePreset", name),
@@ -228,12 +276,10 @@ export const dbActions = {
   applyStylePreset: (name: string) => trigger(GROUP, "applyStylePreset", name),
   deleteStylePreset: (name: string) => trigger(GROUP, "deleteStylePreset", name),
 
-  deleteSelected: () => trigger(GROUP, "deleteSelected"),
-  startMoveSelected: () => trigger(GROUP, "startMoveSelected"),
-  startFinePosition: () => trigger(GROUP, "startFinePosition"),
+  deleteSelected: (index:number,version:number) => trigger(GROUP, "deleteSelected",index,version),
   setDraftValue: (axis:number, value:number, increment = false) => trigger(GROUP, "setDraftValue", axis, value, increment),
+  resetDraftPosition: () => trigger(GROUP, "resetDraftPosition"),
   toggleSupport: () => trigger(GROUP, "toggleSupport"),
-  finishPosition: (commit: boolean) => trigger(GROUP, "finishPosition", commit),
 
   setFont: (font: string) => trigger(GROUP, "setFont", font),
   setTypography: (scale: number, align: number, flags: number) => trigger(GROUP, "setTypography", scale, align, flags),
@@ -253,7 +299,6 @@ export const dbActions = {
   setPageSpeed: (value:number) => trigger(GROUP, "setPageSpeed", value),
   setPanels: (layout:string) => trigger(GROUP,"setPanels",layout),
   setAds: (a:string,b:string,c:string) => trigger(GROUP,"setAds",a,b,c),
-  setPosters: (first:string, second:string, third:string) => trigger(GROUP, "setPosters", first, second, third),
   setLayoutPreset: (layout: number) => trigger(GROUP, "setLayoutPreset", layout),
   setHeaderBgColor: (hex: string) => trigger(GROUP, "setHeaderBgColor", hex),
   setHeaderTextColor: (hex: string) => trigger(GROUP, "setHeaderTextColor", hex),
@@ -262,8 +307,6 @@ export const dbActions = {
   setScrollTextColor: (hex: string) => trigger(GROUP, "setScrollTextColor", hex),
   setFixedRowCount: (count: number) => trigger(GROUP, "setFixedRowCount", count),
   setEnableScrollZone: (enabled: boolean) => trigger(GROUP, "setEnableScrollZone", enabled),
-  setHeaderSubtitle: (sub: string) => trigger(GROUP, "setHeaderSubtitle", sub),
-  setScrollNoticeText: (notice: string) => trigger(GROUP, "setScrollNoticeText", notice),
   setBackgroundMode: (mode: number) => trigger(GROUP, "setBackgroundMode", mode),
   setBackgroundPng: (png: string) => trigger(GROUP, "setBackgroundPng", png),
   setPngFitMode: (fit: number) => trigger(GROUP, "setPngFitMode", fit),
@@ -272,31 +315,22 @@ export const dbActions = {
 
   setSelectedBoardSize: (size: number) => trigger(GROUP, "setSelectedBoardSize", size),
   setSelectedMount: (mount: number) => trigger(GROUP, "setSelectedMount", mount),
-  nudgeElevation: (delta: number) => trigger(GROUP, "nudgeElevation", delta),
-  nudgeRight: (delta: number) => trigger(GROUP, "nudgeRight", delta),
-  nudgeNormal: (delta: number) => trigger(GROUP, "nudgeNormal", delta),
-  nudgeYaw: (deltaDeg: number) => trigger(GROUP, "nudgeYaw", deltaDeg),
 
-  startPickBuilding: () => trigger(GROUP, "startPickBuilding"),
   removeTarget: (armKey: string) => trigger(GROUP, "removeTarget", armKey),
   moveTarget: (armKey: string, delta: number) => trigger(GROUP, "moveTarget", armKey, delta),
   cycleTargetDirection: (armKey: string) => trigger(GROUP, "cycleTargetDirection", armKey),
-  setTargetLabel: (armKey: string, label: string) => trigger(GROUP, "setTargetLabel", armKey, label),
+  setTargetDirection: (armKey: string, mode: number) => trigger(GROUP, "setTargetDirection", armKey, mode),
   setArmUseCustom: (armKey: string, val: boolean) => trigger(GROUP, "setArmUseCustom", armKey, val),
   setArmBgColor: (armKey: string, hex: string) => trigger(GROUP, "setArmBgColor", armKey, hex),
   setArmTextColor: (armKey: string, hex: string) => trigger(GROUP, "setArmTextColor", armKey, hex),
   setArmDistanceColor: (armKey: string, hex: string) => trigger(GROUP, "setArmDistanceColor", armKey, hex),
   setArmPattern: (armKey: string, pat: number) => trigger(GROUP, "setArmPattern", armKey, pat),
 
-  startPickTransitTarget: () => trigger(GROUP, "startPickTransitTarget"),
   removeTransitTarget: (entityIndex: number, entityVersion: number) =>
     trigger(GROUP, "removeTransitTarget", entityIndex, entityVersion),
   clearTransitTargets: () => trigger(GROUP, "clearTransitTargets"),
   addNearbyTransitCandidate: (entityIndex: number, entityVersion: number, snapshotVersion: number) =>
     trigger(GROUP, "addNearbyTransitCandidate", entityIndex, entityVersion, snapshotVersion),
   setTransitAutoMode: (autoMode: boolean) => trigger(GROUP, "setTransitAutoMode", autoMode),
-  setStationName: (name: string) => trigger(GROUP, "setStationName", name),
   toggleTransportMaskBit: (bit: number) => trigger(GROUP, "toggleTransportMaskBit", bit),
-  setRouteOverride: (routeIndex: number, routeVersion: number, customDest: string) =>
-    trigger(GROUP, "setRouteOverride", routeIndex, routeVersion, customDest),
 };

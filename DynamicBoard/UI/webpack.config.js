@@ -56,7 +56,7 @@ module.exports = {
               modules: {
                 auto: true,
                 exportLocalsConvention: "camelCase",
-                localIdentName: "[local]_[hash:base64:3]",
+                localIdentName: "DynamicBoard_[local]_[hash:base64:5]",
               },
             },
           },
